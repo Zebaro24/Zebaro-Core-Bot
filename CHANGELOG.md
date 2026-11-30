@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.29.1 — 2026-11-30
+
 - **The containers screen shows Zebaro Core as one project again**: the bot, its database, Playwright,
   VPN, the MCP and the site sit under "Zebaro-Core" instead of three separate entries — the three repos
   run in one compose project on the server again.
