@@ -7,8 +7,7 @@ stack on server.zebaro.dev. So this is a slow, owner-triggered step, and it does
 NOT push — the push is a separate, visible action.
 
 The version lives in one place, `pyproject.toml`; `app/core/config.py` reads it from there for
-`/health`, so
-cannot drift.
+`/health`, so it cannot drift.
 
 What it does:
   1. checks the tree is clean, the branch is main and `## Unreleased` in
@@ -106,14 +105,14 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     if not args.version and not args.bump:
-        print("нужен --version X.Y.Z или --bump patch|minor|major")
+        print("needs --version X.Y.Z or --bump patch|minor|major")
         return 2
 
     cur = read_version()
     if args.version:
         parts = args.version.lstrip("v").split(".")
         if len(parts) != 3 or not all(p.isdigit() for p in parts):
-            print("✗ --version должен быть X.Y.Z")
+            print("✗ --version must be X.Y.Z")
             return 2
         new_t = (int(parts[0]), int(parts[1]), int(parts[2]))
     else:
@@ -122,36 +121,36 @@ def main() -> int:
         new_t = bumps[args.bump]
 
     if new_t <= cur:
-        print(f"✗ {'.'.join(map(str, new_t))} не выше текущей {'.'.join(map(str, cur))}")
+        print(f"✗ {'.'.join(map(str, new_t))} is not above the current {'.'.join(map(str, cur))}")
         return 2
 
     new = ".".join(map(str, new_t))
     tag = f"v{new}"
-    print(f"  Zebaro-Core-Bot: {'.'.join(map(str, cur))} → {new}  (тег {tag})")
+    print(f"  Zebaro-Core-Bot: {'.'.join(map(str, cur))} → {new}  (tag {tag})")
 
     code, branch = git(["rev-parse", "--abbrev-ref", "HEAD"])
     if code == 0 and branch.strip() != "main":
-        print(f"✗ релиз делается с main, а ты на {branch.strip()}.")
+        print(f"✗ a release is cut from main; this is {branch.strip()}.")
         return 2
 
     _, dirty = git(["status", "--porcelain"])
     if dirty.strip():
-        print("✗ дерево не чистое — сначала закоммить или спрячь:")
+        print("✗ the tree is not clean — commit or stash first:")
         print(dirty)
         return 2
 
     if unreleased_notes() is None:
-        print("✗ в CHANGELOG.md пустой или отсутствует раздел `## Unreleased` — сначала опиши, что выходит.")
+        print("✗ CHANGELOG.md has no `## Unreleased` section, or it is empty — describe the release first.")
         return 2
 
     code, _ = git(["rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"])
     if code == 0:
-        print(f"✗ тег {tag} уже существует.")
+        print(f"✗ tag {tag} already exists.")
         return 2
 
     if args.dry_run:
-        print("  (dry-run) поднял бы версию в pyproject.toml, CHANGELOG, коммит, тег, маркеры.")
-        print(f"  затем:  git push origin main && git push origin {tag}")
+        print("  (dry-run) would bump pyproject.toml, stamp CHANGELOG, commit and tag.")
+        print(f"  then:  git push origin main && git push origin {tag}")
         return 0
 
     write_version(new)
@@ -164,11 +163,11 @@ def main() -> int:
     ):
         code, out = git(step)
         if code != 0:
-            print(f"✗ git {' '.join(step)} упал:\n{out}")
+            print(f"✗ git {' '.join(step)} failed:\n{out}")
             return 1
 
-    print("  ✓ pyproject.toml, CHANGELOG, коммит, тег.")
-    print("  Выкатывать после «го»:")
+    print("  ✓ pyproject.toml, CHANGELOG, commit, tag.")
+    print("  Ship after the owner's go:")
     print("    git push origin main")
     print(f"    git push origin {tag}")
     return 0
