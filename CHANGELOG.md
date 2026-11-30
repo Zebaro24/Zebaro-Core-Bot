@@ -11,6 +11,11 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **Nothing changes in the chat**: every command, button and message works as before. Inside, the bot is
+  now one package per feature (jobs, Spotify, VPN, GitHub, Docker, …), each with its Telegram part next to
+  it, and the gate checks that a feature's logic never reaches into its Telegram or API side.
+- Admin commands ignore an update that carries no sender instead of letting it through.
+
 ## v0.29.1 — 2026-11-30
 
 - **The containers screen shows Zebaro Core as one project again**: the bot, its database, Playwright,
