@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.29.2 — 2026-11-30
+
 - **Nothing changes in the chat**: every command, button and message works as before. Inside, the bot is
   now one package per feature (jobs, Spotify, VPN, GitHub, Docker, …), each with its Telegram part next to
   it, and the gate checks that a feature's logic never reaches into its Telegram or API side.
