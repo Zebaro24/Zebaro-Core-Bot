@@ -13,11 +13,11 @@ cost → what can break (failure mode). No code written.
 **Public status** (`jobs_api.public_status`): `pending→new`, `applied`+`outcome` → `replied|interview|offer|rejected_by_employer`,
 the rest as is. No reverse mapping yet.
 
-**Who writes:** only the TG buttons (`handlers/callbacks/job.py`): `job_action_callback` — `find_one`,
+**Who writes:** only the TG buttons (`modules/jobs/tg/callbacks.py`): `job_action_callback` — `find_one`,
 then `find_one_and_update` **with no condition on the old status**, plus the group's copies `pending → duplicate`;
 `_record_outcome` — the only condition is `user_status: applied`. Readers: `digest.py`, `dedup.py`, `jobs_api.py`.
 
-**Recommendation.** One write function `services/job_searcher/status.py:set_status(job, to, expected, actor, …)`:
+**Recommendation.** One write function `modules/jobs/status/status.py:set_status(job, to, expected, actor, …)`:
 validates, does one `find_one_and_update({_id, <expected condition>}, {$set: legacy fields + tg_sync, $push: history})`,
 maps the public status back into `user_status`/`outcome`/`status_reason`/dates — so the digest,
 dedup and the buttons work without changes. **The TG buttons go through it too** (`actor: user`).
@@ -58,7 +58,7 @@ in `on_disable`; one-off `asyncio.create_task` (webhooks). No send queue.
   attempts, next_at}` — survives a restart. The worker renders the message **from the current document**, not from the event.
 - S3 — a daily cron (10:00 TZ).
 - Neither is tied to pausing `job_searcher`: it depends on Playwright, the API and the sync do not.
-- Logic — `services/job_searcher/`, sending — `interfaces/tg/notification/job_status.py`, HTML — `formatters/job.py`.
+- Logic — `modules/jobs/status/`, sending — `modules/jobs/tg/notifications/status.py`, HTML — `modules/jobs/tg/formatters/`.
 
 **Cost / failure mode:** editing "plain" messages today appends the status to `message.html_text`;
 the worker has no `Message` object → plain is re-rendered from the document (the text changes slightly).

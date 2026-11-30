@@ -1,7 +1,7 @@
 ---
 owns: The site-contact contract — what zebaro.dev's contact form sends to the bot and what it gets back.
-not:  How the bot shows the message (src/interfaces/tg/formatters/site_contact.py) · the site's form and its own limits
-code: src/interfaces/webhooks/routes/site.py, src/services/site_contact.py
+not:  How the bot shows the message (app/modules/site_contact/tg/formatters.py) · the site's form and its own limits
+code: app/modules/site_contact/api.py, app/modules/site_contact/service.py
 ---
 
 # Site contact — contract

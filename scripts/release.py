@@ -6,7 +6,7 @@ runs the gate, builds the image, pushes it to GHCR and restarts the compose
 stack on server.zebaro.dev. So this is a slow, owner-triggered step, and it does
 NOT push — the push is a separate, visible action.
 
-The version lives in one place, `pyproject.toml`; `src/config.py` reads it from there for
+The version lives in one place, `pyproject.toml`; `app/core/config.py` reads it from there for
 `/health`, so
 cannot drift.
 

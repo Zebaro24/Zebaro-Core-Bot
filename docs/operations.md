@@ -32,7 +32,7 @@ whether a newer parent releases it (aiogram 3.31 released `aiohttp`).
    Telegram flood control, the same handler running twice at once, a scheduled run overlapping a
    manual one.
 2. **This repo's rules** (`CLAUDE.md`, `.claude/rules/`), most often broken in good faith: HTML outside
-   `interfaces/tg/formatters/`; a service importing an interface; `settings` read at import time;
+   `modules/<x>/tg/formatters`; a module's core importing its `tg/`, `api.py` or `app/interfaces/`; `settings` read at import time;
    DB / Playwright calls that crash instead of degrading; a webhook handler doing long work inline;
    scheduler times in UTC; Playwright versions out of step.
 3. **Tests:** a fix without a test that would have caught the bug is incomplete.
@@ -42,9 +42,10 @@ whether a newer parent releases it (aiogram 3.31 released `aiohttp`).
 - **Many modules read `settings` at import time.** Tests replace those modules first:
 
   ```python
-  sys.modules["src.config"] = MagicMock(settings=mock_settings)
-  sys.modules["src.db.client"] = MagicMock(jobs_collection=MagicMock(), start_db=AsyncMock())
+  sys.modules["app.core.config"] = MagicMock(settings=mock_settings)
   ```
+
+  The database is the `sql_db` fixture (`tests/conftest.py`): a real SQLite with every table.
 
   Follow the neighbouring test file; never read a `settings` attribute at module level in a way a
   `MagicMock` breaks (`Path(settings.x)`) — read it lazily.
@@ -55,8 +56,8 @@ whether a newer parent releases it (aiogram 3.31 released `aiohttp`).
 
 | What                                        | Where                                       |
 | ------------------------------------------- | ------------------------------------------- |
-| Job search: listeners, filter, dedup, stats | `tests/services/job_searcher/`              |
-| Docker, GitHub                              | `tests/services/docker_service/`, `github/` |
+| Job search: listeners, filter, dedup, stats | `tests/modules/jobs/`                       |
+| Docker, GitHub, Spotify, VPN                | `tests/modules/<module>/` (docker_service)  |
 | Webhook routes, Telegram delivery           | `tests/interfaces/`                         |
 | Repo-wide invariants (versions in sync)     | `tests/test_*.py`                           |
 
@@ -64,7 +65,7 @@ whether a newer parent releases it (aiogram 3.31 released `aiohttp`).
 
 - Scopes: `jobs` · `tg` · `webhooks` · `docker` · `github` · `ds` · `infra` · `deps` · `tooling` ·
   `changelog`. The word "AI" is allowed in messages: AI/ML vacancies are this bot's subject.
-- One version, in `pyproject.toml`: `src/config.py` reads it (served by `/health`), `release.py` bumps
+- One version, in `pyproject.toml`: `app/core/config.py` reads it (served by `/health`), `release.py` bumps
   it there. The `vX.Y.Z` tag is the only thing that deploys.
 - **CHANGELOG** is written **before** a release, under `## Unreleased`: what changed for the owner as a
   user of the bot, in English (the whole history was translated on 26.11.2026); the section becomes

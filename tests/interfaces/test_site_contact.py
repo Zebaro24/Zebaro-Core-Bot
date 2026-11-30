@@ -5,17 +5,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-if "src.config" not in sys.modules:
-    sys.modules["src.config"] = MagicMock(settings=MagicMock())
+if "app.core.config" not in sys.modules:
+    sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
 import httpx
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from src.interfaces.tg.formatters.site_contact import site_contact_to_html
-from src.interfaces.tg.keyboards.site_contact import get_site_contact_kb
-from src.interfaces.webhooks.routes import site
-from src.services.site_contact import ContactRateLimit, SiteContact
+from app.modules.site_contact import api as site
+from app.modules.site_contact.service import ContactRateLimit, SiteContact
+from app.modules.site_contact.tg.formatters import site_contact_to_html
+from app.modules.site_contact.tg.keyboards import get_site_contact_kb
 
 TOKEN = "site-secret"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

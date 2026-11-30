@@ -11,7 +11,7 @@ RUN poetry config virtualenvs.create false && \
 
 COPY . /app
 
-# What the bot builds the Windows VPN installer from (src/services/vpn/installer.py):
+# What the bot builds the Windows VPN installer from (app/modules/vpn/installer.py):
 # WireGuard's MSIs and the 7-Zip SFX installer module, pinned by SHA256. WG_VERSION must
 # match WG_VERSION in installer.py — tests/test_vpn_installer_version.py checks it.
 FROM debian:trixie-slim AS vpn-installer
@@ -51,4 +51,4 @@ COPY --from=build /app /app
 COPY --from=vpn-installer /opt/vpn-installer /opt/vpn-installer
 
 EXPOSE 8000
-CMD ["python", "-m", "src.main"]
+CMD ["python", "-m", "app.main"]

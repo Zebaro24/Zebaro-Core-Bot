@@ -71,7 +71,7 @@ services:
     container_name: zebaro-core-bot
     restart: unless-stopped
     environment:
-      # No default in src/config.py: the bot does not start without these, so neither does a deploy.
+      # No default in app/core/config.py: the bot does not start without these, so neither does a deploy.
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN is required}
       - TELEGRAM_ADMIN_ID=${TELEGRAM_ADMIN_ID:?TELEGRAM_ADMIN_ID is required}
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:?DISCORD_BOT_TOKEN is required}
@@ -79,7 +79,7 @@ services:
       - GH_APP_KEY=${GH_APP_KEY:?GH_APP_KEY is required}
       - GH_WEBHOOK_SECRET=${GH_WEBHOOK_SECRET:?GH_WEBHOOK_SECRET is required}
       - WEBHOOK_URL=${WEBHOOK_URL:?WEBHOOK_URL is required}
-      # Defaults are empty strings in src/config.py, so `${X:-}` changes nothing when unset.
+      # Defaults are empty strings in app/core/config.py, so `${X:-}` changes nothing when unset.
       - TELEGRAM_DOCKER_ACCESS_IDS=${TELEGRAM_DOCKER_ACCESS_IDS:-}
       - JOBS_API_TOKEN=${JOBS_API_TOKEN:-}
       - SITE_CONTACT_TOKEN=${SITE_CONTACT_TOKEN:-}
@@ -123,7 +123,7 @@ services:
       start_interval: 2s
 
   zebaro-core-vpn:
-    # WireGuard with a web API; the bot drives it through /vpn (src/services/vpn/).
+    # WireGuard with a web API; the bot drives it through /vpn (app/modules/vpn/).
     # Host network: 10.0.0.1 is the server itself, so Samba (\\10.0.0.1) and the home PC 10.0.0.2 are
     # reachable through the VPN. The panel listens on the Docker bridge only (172.17.0.1:51821): invisible
     # from the internet, and closed to VPN peers by the wg0 rule the bot adds to wg-easy's hooks

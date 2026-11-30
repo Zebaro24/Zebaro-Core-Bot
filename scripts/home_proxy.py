@@ -1,7 +1,7 @@
 """The job search's way into Work.ua, Robota.ua and HappyMonday — run it on the owner's PC.
 
 Those boards refuse the server's datacenter IP and let a home IP through. The bot opens them
-through this proxy over the VPN (src/services/job_searcher/home.py, HOME_PROXY_URL).
+through this proxy over the VPN (app/modules/jobs/collect/home.py, HOME_PROXY_URL).
 
     python scripts/home_proxy.py            # reads HOME_PROXY_URL from ~/.zebaro/zebaro-core-bot-secrets.env
 

@@ -2,9 +2,9 @@ from unittest.mock import MagicMock
 
 from aiogram.types import InlineKeyboardButton
 
-from src.interfaces.tg.formatters.docker import format_container_rich, format_manager_rich, format_project_rich
-from src.interfaces.tg.keyboards.docker import get_docker_container_kb, get_docker_manager_kb, get_docker_project_kb
-from src.interfaces.tg.keyboards.grid import button_grid
+from app.interfaces.tg.keyboards.grid import button_grid
+from app.modules.docker.tg.formatters import format_container_rich, format_manager_rich, format_project_rich
+from app.modules.docker.tg.keyboards import get_docker_container_kb, get_docker_manager_kb, get_docker_project_kb
 
 
 def _buttons(n):

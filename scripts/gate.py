@@ -10,7 +10,7 @@ Checks (group)
   ruff-format  ruff format --check        formatting                    (lint)
   ruff         ruff check                 import order, style, bugs and
                                           insecure code patterns (S)    (lint)
-  mypy         mypy src tests             types                         (lint)
+  mypy         mypy app tests             types                         (lint)
   pip-audit    pip-audit                  known CVEs in dependencies    (security)
   pytest       pytest                     tests; --strict adds coverage (tests)
 
@@ -50,8 +50,8 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PATHS = ["src", "tests"]
-# ruff reads scripts/ too: the tooling is code that ships in the repo (mypy stays on src and tests).
+PATHS = ["app", "tests"]
+# ruff reads scripts/ too: the tooling is code that ships in the repo (mypy stays on app and tests).
 LINT_PATHS = [*PATHS, "scripts"]
 
 
@@ -82,7 +82,7 @@ STRICT_PYTEST = [
     "-p",
     "no:cacheprovider",
     "--color=no",
-    "--cov=src",
+    "--cov=app",
     "--cov-report=term-missing",
     "--cov-report=xml",
 ]

@@ -1,12 +1,12 @@
 import sys
 from unittest.mock import AsyncMock, MagicMock
 
-if "src.config" not in sys.modules:
-    sys.modules["src.config"] = MagicMock(settings=MagicMock())
+if "app.core.config" not in sys.modules:
+    sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
 import pytest
 
-from src.interfaces.ds.commands.help import TELEGRAM, help_command, help_text
+from app.interfaces.ds.commands.help import TELEGRAM, help_command, help_text
 
 
 def test_help_lists_the_slash_commands_and_points_to_telegram():

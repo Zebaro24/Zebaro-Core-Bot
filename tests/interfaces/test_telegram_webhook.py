@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.interfaces.webhooks.routes import telegram
-from src.interfaces.webhooks.routes.telegram import telegram_webhook
+from app.interfaces.webhooks.routes import telegram
+from app.interfaces.webhooks.routes.telegram import telegram_webhook
 
 
 def _request(dp):

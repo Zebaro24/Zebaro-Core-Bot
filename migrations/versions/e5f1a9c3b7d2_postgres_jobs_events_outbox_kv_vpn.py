@@ -1,6 +1,6 @@
 """postgres: jobs, events, outbox, kv, vpn — the MongoDB collections as tables
 
-The JSON columns are JSONB on PostgreSQL (src.db.sql.Json adds the datetime round trip in Python;
+The JSON columns are JSONB on PostgreSQL (app.core.sql.Json adds the datetime round trip in Python;
 the stored type is plain JSON, so it is spelled out here instead of importing the model's type).
 
 Revision ID: e5f1a9c3b7d2

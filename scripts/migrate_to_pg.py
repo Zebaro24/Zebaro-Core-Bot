@@ -5,7 +5,7 @@
 
 1. Alembic brings PostgreSQL to head.
 2. Every SQLite table is copied as is (sequences moved past the copied ids).
-3. Every MongoDB document is mapped onto the new tables (src/services/job_searcher/models.py, the
+3. Every MongoDB document is mapped onto the new tables (app/modules/jobs/models.py, the
    VPN tables, kv). A key the mapping does not know stops the run: nothing is dropped silently.
    Dropped on purpose, and only these: `jobs.date_utc` and `meta.jobs_repair` (the markers of the
    finished one-off repairs), `github_notification` (imported into github_repos already — checked).
@@ -36,13 +36,13 @@ sys.path.insert(0, str(ROOT))
 
 from alembic import command  # noqa: E402
 
-import src.services.github.store  # noqa: E402 — every SQLite table on Base.metadata, as in env.py
-import src.services.job_searcher.journal  # noqa: E402
-import src.services.notify  # noqa: E402
-import src.services.spotify.models  # noqa: E402,F401
-from src.db import sql  # noqa: E402
-from src.services.job_searcher.models import AiNoteMessage, JobEvent, JobRow, JobSync, ReviewSummary  # noqa: E402
-from src.services.vpn.traffic import ClientState, TrafficDay  # noqa: E402
+import app.modules.github.store  # noqa: E402 — every SQLite table on Base.metadata, as in env.py
+import app.modules.jobs.status.journal  # noqa: E402
+import app.modules.notify.service  # noqa: E402
+import app.modules.spotify.models  # noqa: E402,F401
+from app.core import sql  # noqa: E402
+from app.modules.jobs.models import AiNoteMessage, JobEvent, JobRow, JobSync, ReviewSummary  # noqa: E402
+from app.modules.vpn.traffic import ClientState, TrafficDay  # noqa: E402
 
 JOB_COLUMNS = {c.name for c in JobRow.__table__.columns} - {"id", "seen_before"}
 SIMILAR = {"similar_to": "to", "similar_to_platform": "platform", "similar_seen_at": "seen_at",

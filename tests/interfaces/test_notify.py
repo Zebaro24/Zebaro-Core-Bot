@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import pytest_asyncio
 
-if "src.config" not in sys.modules:
-    sys.modules["src.config"] = MagicMock(settings=MagicMock())
+if "app.core.config" not in sys.modules:
+    sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
 import httpx
 from aiogram.exceptions import TelegramBadRequest
@@ -19,11 +19,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from src.interfaces.tg.formatters.notify import notice_to_html
-from src.interfaces.tg.notification import notify as delivery
-from src.interfaces.webhooks.routes import notify as route
-from src.services import notify as store
-from src.services.notify import Notice
+from app.modules.notify import api as route
+from app.modules.notify import service as store
+from app.modules.notify.service import Notice
+from app.modules.notify.tg import notifications as delivery
+from app.modules.notify.tg.formatters import notice_to_html
 
 TOKEN = "notify-secret"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

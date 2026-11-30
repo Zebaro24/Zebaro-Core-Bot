@@ -1,6 +1,6 @@
 ---
 owns: The Notify API — what the Claude harness sends to the bot and what it gets back.
-not:  How the bot keeps and deletes the messages (src/services/notify.py) · the hook (_Claude-Template: core/.claude/hooks/notify.py)
+not:  How the bot keeps and deletes the messages (app/modules/notify/service.py) · the hook (_Claude-Template: core/.claude/hooks/notify.py)
 ---
 
 # Notify API — contract

@@ -35,7 +35,7 @@ if /i "!CMD!"=="help" (
 )
 
 if /i "!CMD!"=="bot" (
-    pushd "%ROOT%" && poetry run python -m src.main & popd
+    pushd "%ROOT%" && poetry run python -m app.main & popd
     goto :end
 )
 if /i "!CMD!"=="infra" (

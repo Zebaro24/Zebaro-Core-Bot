@@ -14,14 +14,14 @@ def _load(name: str, path: Path):
 
 
 def test_the_version_lives_only_in_pyproject():
-    # By path: src.version stays importable without the settings' environment (CI has none).
-    version = _load("real_version", ROOT / "src" / "version.py")
+    # By path: app.core.version stays importable without the settings' environment (CI has none).
+    version = _load("real_version", ROOT / "app" / "core" / "version.py")
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
     declared = re.search(r'^version = "([\d.]+)"', pyproject, re.M)
     assert declared and version.project_version() == declared.group(1)
     assert not (ROOT / "VERSION").exists()
-    assert not re.search(r'version: str = "\d', (ROOT / "src" / "config.py").read_text(encoding="utf-8"))
+    assert not re.search(r'version: str = "\d', (ROOT / "app" / "core" / "config.py").read_text(encoding="utf-8"))
 
 
 def test_release_reads_and_bumps_pyproject(tmp_path, monkeypatch):

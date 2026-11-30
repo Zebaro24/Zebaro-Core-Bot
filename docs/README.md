@@ -11,7 +11,7 @@ Grep the **Code** column for a source path to find the page that documents it.
 | ---- | ---- | ---- |
 | `operations.md` | Gate flags, review focus, tests, commits, release, production | `scripts/**`, `.github/workflows/**` |
 | `contracts/jobs-api.md` | The Jobs API — owned here, mirrored in Zebaro-Core-MCP | the jobs interface and service |
-| `contracts/notify.md` | The Notify API the Claude harness calls | `src/services/notify.py` |
+| `contracts/notify.md` | The Notify API the Claude harness calls | `app/modules/notify/service.py` |
 | `design/status-write.md` | Analysis of status writes (Jobs API, part B) | — |
 
 A big document is a folder: one section per file, the folder's `README.md` is its index.

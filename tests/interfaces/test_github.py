@@ -5,8 +5,8 @@ import sys
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-if "src.config" not in sys.modules:
-    sys.modules["src.config"] = MagicMock(settings=MagicMock())
+if "app.core.config" not in sys.modules:
+    sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
 import httpx
 import pytest
@@ -16,13 +16,13 @@ from aiogram.methods import SendMessage
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from src.interfaces.tg.formatters import github as fmt
-from src.interfaces.tg.handlers.admin import github as admin
-from src.interfaces.tg.notification import github as delivery
-from src.interfaces.webhooks.routes import github as route
-from src.services.github import store
-from src.services.github.events import Alert, Outside, Push, Release, Run
-from src.services.github.service import GithubService
+from app.modules.github import store
+from app.modules.github import webhook as route
+from app.modules.github.events import Alert, Outside, Push, Release, Run
+from app.modules.github.service import GithubService
+from app.modules.github.tg import formatters as fmt
+from app.modules.github.tg import handlers as admin
+from app.modules.github.tg import notifications as delivery
 
 ADMIN = 42
 FORUM = -100500
@@ -333,7 +333,7 @@ async def test_an_app_without_a_key_refuses_events(settings, service):
 
 @pytest.fixture
 def owner_settings(mocker):
-    from src.services.github import service as service_module
+    from app.modules.github import service as service_module
 
     mocker.patch.object(service_module, "settings", MagicMock(gh_owner="Zebaro24", gh_app_id=0, gh_app_key=""))
 

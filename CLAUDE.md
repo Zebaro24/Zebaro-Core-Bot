@@ -10,7 +10,7 @@ Worked on from the workspace (`../CLAUDE.md`). Name this repo in every call: `gi
 | Need                                                          | Where                          |
 | ------------------------------------------------------------- | ------------------------------ |
 | Gate flags, review focus, tests, commits, release, production | `docs/operations.md`           |
-| Rules for services/storage/infra · for Telegram/Discord/webhooks | `.claude/rules/` (load with those paths) |
+| Rules for modules/storage/infra · for Telegram/Discord/webhooks | `.claude/rules/` (load with those paths) |
 | What the bot does, env variables                              | `README.md`                    |
 | The Jobs API — **owned here**, mirrored in MCP                | `docs/contracts/jobs-api.md`   |
 | The Notify API — **owned here**, called by the Claude harness | `docs/contracts/notify.md`     |
@@ -18,26 +18,27 @@ Worked on from the workspace (`../CLAUDE.md`). Name this repo in every call: `gi
 
 ## Layout
 
-Entry point: `python -m src.main` (`scripts\dev.bat`) — Alembic to head, then `asyncio.gather`: Telegram +
+Entry point: `python -m app.main` (`scripts\dev.bat`) — Alembic to head, then `asyncio.gather`: Telegram +
 FastAPI (webhooks, Jobs API, `/health`) + optional Discord.
 
 ```
-src/config.py      pydantic-settings singleton; the version is read from pyproject.toml
-src/core/          BaseService / BaseInfrastructure, ServiceManager (state in services.json)
-src/db/            sql.py — SQLAlchemy: PostgreSQL in compose, SQLite in tests; Json/UtcDateTime types, kv
-src/scheduler/     APScheduler singleton, timezone from TZ
-src/infrastructure/ playwright.py — start/stop the browser container
-src/services/      docker, github, job_searcher, site_contact, spotify, vpn, speedtest
-src/interfaces/    tg (formatters, handlers, notification), ds, webhooks
+app/core/          config (pydantic-settings; version from pyproject.toml), sql (SQLAlchemy: PostgreSQL in
+                   compose, SQLite in tests; Json/UtcDateTime types, kv), scheduler (APScheduler, TZ),
+                   playwright (the browser container), ServiceManager (state in services.json) — knows no module
+app/modules/<x>/   one package per domain: its core at the top, tg/ (formatters, keyboards, handlers,
+                   notifications), api.py (routes others call), webhook.py — docker, github, jobs, notify,
+                   site_contact, speedtest, spotify, vpn
+app/interfaces/    assembly only: tg/main.py (routers, scheduler jobs), ds, webhooks/main.py (mounts the routes)
 scripts/           gate.py (= CI), release.py, dev.bat, prod.bat, home_proxy.py (owner's PC)
 ```
 
 ## Rules everywhere
 
-- **HTML for Telegram only in `interfaces/tg/formatters/`**, never in services.
+- **HTML for Telegram only in a module's `tg/formatters`**, never in its core. **A module's core never
+  imports its `tg/`, `api.py`, `webhook.py` or `app/interfaces/`**; `app/core/` imports no module.
 - **DB / Playwright degrade gracefully**: try/except with a fallback, never crash the bot.
 - **Scheduler runs in local time** (`TZ`, default `Europe/Berlin`), not UTC.
-- **Tests replace `src.config` with a mock at import time** — never read `settings` at module level in
+- **Tests replace `app.core.config` with a mock at import time** — never read `settings` at module level in
   a way a `MagicMock` breaks.
 
 ## Commands

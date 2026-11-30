@@ -1,49 +1,48 @@
-# `scripts/` — тулинг Zebaro-Core-Bot
+# `scripts/` — Zebaro-Core-Bot tooling
 
-Всё на голом Python из стандартной библиотеки и `.bat` без зависимостей: тулинг должен
-работать даже тогда, когда `poetry install` ещё не запускался. Запускать **из корня
-репозитория** (bat-файлы сами находят корень).
+Plain standard-library Python and dependency-free `.bat`: the tooling has to work before
+`poetry install` ever ran. Run it **from the repo root** (the bat files find the root themselves).
 
-| Скрипт             | Что делает                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gate.py`          | **Единственный чекер.** poetry-lock, ruff format, ruff check, mypy, pip-audit, pytest. Ровно то же самое гоняет CI и CD перед деплоем. Руками чекеры не зовём |
-| `release.py`       | Готовит релиз: версия → зеркала в `pyproject.toml` и `src/config.py` → `CHANGELOG` → коммит → тег → одноразовое одобрение. **Не пушит**                            |
-| `approve.py`       | Выписывает одноразовый маркер, который разрешает `git push` или пуш тега. Живёт 15 минут, тратится один раз                                                        |
-| `dev.bat`          | Локально: `dev` (бот), `dev infra` / `dev stop` (PostgreSQL + Playwright в Docker), `dev gate`, `dev install`                                                           |
-| `prod.bat`         | Прод по SSH: `prod health`, `prod ps`, `prod logs [c] [since]`, `prod state`, `prod restart <c>`, `prod` (шелл)                                                    |
-| `migrate_to_pg.py` | Разовый перенос MongoDB + SQLite → PostgreSQL со сверкой каждого значения. Нужен `poetry install` (исключение из правила выше); уходит вместе с MongoDB |
-| `start-claude.bat` | Открыть Claude Code в корне проекта через Windows Terminal (там Shift+Enter даёт перенос строки). Двойной клик или ярлык на панели задач                            |
+| Script             | What it does                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gate.py`          | **The only checker.** poetry-lock, ruff format, ruff check, mypy, deploy lint, pip-audit, pytest — exactly what CI runs before a deploy. Never call the checkers by hand |
+| `release.py`       | Cuts a release: version in `pyproject.toml` → `CHANGELOG` → commit → tag. **Does not push**; the approval comes from the workspace's `scripts/approve.py` |
+| `deploy.py`        | The project's half of the shared CD (template-managed): lints `docker-compose.yml` against the deploy standard, bundles what the server runs |
+| `dev.bat`          | Locally: `dev` (the bot), `dev infra` / `dev stop` (PostgreSQL + Playwright in Docker), `dev gate`, `dev install`                              |
+| `prod.bat`         | Production over SSH: `prod health`, `prod ps`, `prod logs [c] [since]`, `prod state`, `prod restart <c>`, `prod` (a shell)                    |
+| `home_proxy.py`    | Runs on the owner's PC: the proxy the job search reaches some boards through, over the VPN (`app/modules/jobs/collect/home.py`)              |
+| `migrate_to_pg.py` | One-off move of MongoDB + SQLite → PostgreSQL with every value compared. Needs `poetry install` (the exception to the rule above); leaves with MongoDB |
 
-## Шпаргалка
+## Cheat sheet
 
 ```bash
-python scripts/gate.py                     # всё, ровно как CI
-python scripts/gate.py --lint              # линт и типы, без тестов — быстро, по ходу работы
-python scripts/gate.py --tests             # только тесты
-python scripts/gate.py --strict            # + покрытие (перед релизом, так гоняет CI)
-python scripts/gate.py --fix               # сначала ruff check --fix + ruff format, потом гейт
+python scripts/gate.py                     # everything, exactly as CI
+python scripts/gate.py --lint              # lint and types, no tests — fast, while working
+python scripts/gate.py --tests             # tests only
+python scripts/gate.py --strict            # + coverage (before a release; CI runs this)
+python scripts/gate.py --fix               # ruff check --fix + ruff format first, then the gate
 python scripts/gate.py --only pytest -- tests/interfaces/test_telegram_webhook.py
-python scripts/gate.py --list              # какие проверки вообще есть
+python scripts/gate.py --list              # which checks exist
 
 python scripts/release.py --bump minor --dry-run
 ```
 
 ```bat
 scripts\dev.bat infra                      :: PostgreSQL + Playwright
-scripts\dev.bat                            :: бот локально (polling, из .env)
-scripts\prod.bat health                    :: жив ли прод
-scripts\prod.bat logs                      :: логи бота за сутки
+scripts\dev.bat                            :: the bot locally (polling, from .env)
+scripts\prod.bat health                    :: is production alive
+scripts\prod.bat logs                      :: the bot's logs for the last day
 scripts\prod.bat logs zebaro-core-playwright 1h
 ```
 
-## Прод
+## Production
 
-`zebaro@server.zebaro.dev`, системный ключ `id_ed25519`, compose в `/srv/zebaro-core/zebaro-core-bot`,
-данные в `/srv/zebaro-core/data`,
-публичный адрес `https://bot.zebaro.dev`. Адрес берётся из переменных `PROD_USER` /
-`PROD_HOST` (один раз `setx`), `PROD_URL` переопределяет публичный адрес.
+Compose in `/srv/zebaro-core/zebaro-core-bot` (compose project `zebaro-core`, shared with the MCP and
+the site), data in `/srv/zebaro-core/data`, public address `https://bot.zebaro.dev`. The SSH target
+comes from the user variables `PROD_USER` / `PROD_HOST` (set once with `setx`); `PROD_URL` overrides
+the public address.
 
-**Заход на сервер — действие наружу.** Спрашивай перед первым `ssh` в задаче.
-`prod health` бьёт по публичному HTTP и в сервер не заходит — им можно проверять свободно.
+**Logging into the server is an outward action** — ask before the first `ssh` in a task.
+`prod health` goes over public HTTP and never logs in — use it freely.
 
-Процесс, гейт и конвенции — в `.claude/docs/` (или скилл `/playbook`).
+Process, gate and conventions: the workspace's `/playbook`.

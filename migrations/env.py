@@ -8,13 +8,13 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-import src.services.job_searcher.journal  # noqa: F401 — registers the tables on Base.metadata
-import src.services.job_searcher.models  # noqa: F401
-import src.services.vpn.traffic  # noqa: F401
-import src.services.github.store  # noqa: F401
-import src.services.notify  # noqa: F401
-import src.services.spotify.models  # noqa: F401
-from src.db.sql import Base
+import app.modules.jobs.status.journal  # noqa: F401 — registers the tables on Base.metadata
+import app.modules.jobs.models  # noqa: F401
+import app.modules.vpn.traffic  # noqa: F401
+import app.modules.github.store  # noqa: F401
+import app.modules.notify.service  # noqa: F401
+import app.modules.spotify.models  # noqa: F401
+from app.core.sql import Base
 
 config = context.config
 # The bot configures logging itself; only a bare `alembic` run reads alembic.ini's.
@@ -22,7 +22,7 @@ if config.config_file_name is not None and not config.attributes.get("embedded")
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 if not config.get_main_option("sqlalchemy.url"):
-    from src.config import settings
+    from app.core.config import settings
 
     config.set_main_option("sqlalchemy.url", settings.database_url)
 

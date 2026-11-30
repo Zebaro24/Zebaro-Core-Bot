@@ -110,7 +110,7 @@ ignore = [
 "scripts/**" = ["S603", "S607", "S110"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["src"]
+known-first-party = ["app"]
 
 # ---------------------------------------------------------------------------
 # MyPy
@@ -157,7 +157,7 @@ markers = [
 # Coverage
 # ---------------------------------------------------------------------------
 [tool.coverage.run]
-source = ["src"]
+source = ["app"]
 omit = ["*/tests/*", "*/test_*", "*/__pycache__/*"]
 
 [tool.coverage.report]

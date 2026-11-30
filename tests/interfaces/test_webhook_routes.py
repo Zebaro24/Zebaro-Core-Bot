@@ -7,9 +7,9 @@ mock_settings.description = ""
 mock_settings.version = "0.0.0"
 mock_settings.debug = False
 
-sys.modules["src.config"] = MagicMock(settings=mock_settings)
+sys.modules["app.core.config"] = MagicMock(settings=mock_settings)
 
-from src.interfaces.webhooks.main import app  # noqa: E402
+from app.interfaces.webhooks.main import app  # noqa: E402
 
 
 def _paths() -> set[str]:
