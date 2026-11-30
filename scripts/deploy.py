@@ -22,17 +22,24 @@ differs — nothing is declared twice:
                   retries: 3
                   start_period: 60s
                   start_interval: 2s
-  dir       /srv/<group>/<name> — or /srv/<name> without a group. `name:` must be the repo's own name,
-            lower-case: repo, compose project and server dir are one name and cannot drift apart.
-  data      /srv/<group>/data — or /srv/<name>/data. Every bit of state is bind-mounted from
+  dir       /srv/<group>/<repo> — or /srv/<repo> without a group (the repo's name, lower-case).
+  project   `name:` is the product: the group when there is one, else the repo's name. The repos of one
+            product are one compose project — Docker, `docker compose ls` and every tool that groups by
+            the project see one product, with one network. So service keys and container names must be
+            unique across the group's repos (Docker refuses a second container of one name; a shared
+            service key would recreate the sibling's container), and nothing may run
+            `--remove-orphans`: every sibling's containers are orphans to this file — CD sets
+            COMPOSE_IGNORE_ORPHANS so that is not even a warning.
+  data      /srv/<group>/data — or /srv/<repo>/data. Every bit of state is bind-mounted from
             `${DATA_DIR:-./data}/…`, so one folder is the whole backup and a redeploy never touches it;
             locally it is ./data. A `./folder`, a named volume or a /srv path is refused.
   files     docker-compose.yml + every repo file bind-mounted as `./path:`.
   x-deploy  the file's own block, both optional:  x-deploy:
-                                                     group: zebaro-core    (several repos, one product)
+                                                     group: zebaro-core    (several repos, one product:
+                                                                            `name: zebaro-core` too)
                                                      health: /api/health   (default /health)
 
-  lint (default)   the gate check — the file follows the standard: `name:` = the repo's name; every
+  lint (default)   the gate check — the file follows the standard: `name:` = the group, else the repo's name; every
                    published port `127.0.0.1:${APP_PORT…}:N`, exactly one service on APP_PORT; that
                    service has a `healthcheck:` and the image `<image>:${APP_VERSION…}`, never a fixed
                    tag; no bare pass-through
@@ -174,10 +181,10 @@ def facts(c, root=None):
     """{dir, data, service, health, files} derived from the parsed file; a value is None when underivable."""
     root = root or ROOT
     on_port = [s for s, v in c["services"].items() if any("${APP_PORT" in p for _, p, _ in v["ports"])]
-    group, name = c["x"].get("group"), c["name"]
-    base = f"/srv/{group}" if group else (f"/srv/{name}" if name else None)
+    group, repo = c["x"].get("group"), repo_name(root)
+    base = f"/srv/{group or repo}"
     return {
-        "dir": (f"{base}/{name}" if group else base) if name else None,
+        "dir": f"{base}/{repo}" if group else base,
         "data": f"{base}/data" if base else None,
         "service": on_port[0] if len(on_port) == 1 else None,
         "health": c["x"].get("health", "/health"),
@@ -189,14 +196,13 @@ def lint(c, root=None):
     if c is None:
         return [f"{COMPOSE}: missing"]
     errors = list(c["problems"])
-    repo = repo_name(root)
+    repo, group = repo_name(root), c["x"].get("group")
+    want = group or repo
+    whose = "the product's — x-deploy.group" if group else "the repo's name"
     if not c["name"]:
-        errors.append(f"{COMPOSE}: no top-level `name:` — write `name: {repo}` (the compose project and /srv/{repo})")
-    elif c["name"] != repo:
-        errors.append(
-            f"{COMPOSE}: `name: {c['name']}` — must be the repo's name, `{repo}`: the compose project"
-            f" and the server dir /srv/{repo} follow it"
-        )
+        errors.append(f"{COMPOSE}: no top-level `name:` — write `name: {want}` (the compose project: {whose})")
+    elif c["name"] != want:
+        errors.append(f"{COMPOSE}: `name: {c['name']}` — must be {whose}, `{want}`: one compose project per product")
     for v in c["services"].values():
         for where, item, allowed in v["ports"]:
             if not allowed and not PORT_RE.match(item):
@@ -273,6 +279,10 @@ fi
 # another project's run would otherwise pull the credentials from under this pull.
 export DOCKER_CONFIG="$DIR/.incoming/docker"
 mkdir -p "$DOCKER_CONFIG"
+
+# The repos of one product share its compose project: the siblings' containers are this file's
+# orphans, and that is the design, not a leftover. Never `--remove-orphans` here.
+export COMPOSE_IGNORE_ORPHANS=1
 
 # Waits on the compose healthcheck of $SERVICE alone — as long as the app needs to come up, not a fixed
 # timer. Not `up --wait`: that waits for every service, and a project may stop its own helpers on start

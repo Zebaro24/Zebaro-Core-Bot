@@ -17,7 +17,7 @@ rem   prod restart <c>        restart one container  (touches prod - ask first)
 rem   prod <anything...>      run the rest as a raw command on the server
 rem
 rem Containers: zebaro-core-bot, zebaro-core-db, zebaro-core-playwright.
-rem Compose + CD-written .env: /srv/zebaro-core/zebaro-core-bot (project zebaro-core-bot);
+rem Compose + CD-written .env: /srv/zebaro-core/zebaro-core-bot (compose project zebaro-core);
 rem state: /srv/zebaro-core/data. The .env holds every token: never print it whole.
 rem SSHing in is an outward action - confirm first.
 

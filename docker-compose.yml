@@ -1,8 +1,8 @@
-# The deploy standard (scripts/deploy.py, checked in the gate): `name:` = the repo, the server dir is
+# The deploy standard (scripts/deploy.py, checked in the gate): `name:` = the product (x-deploy.group), the server dir is
 # /srv/zebaro-core/zebaro-core-bot, state lives in ${DATA_DIR} = /srv/zebaro-core/data (the one folder
 # to back up; ./data locally), every value below comes from GitHub environment `prod` through CD's
 # .env — this file is the only list of them.
-name: zebaro-core-bot
+name: zebaro-core
 
 x-deploy:
   group: zebaro-core
@@ -157,6 +157,6 @@ services:
 
 networks:
   # The platform's network: Zebaro-Core-MCP and Zebaro-Core-Site join it as `external` to reach the
-  # bot and Playwright. Named explicitly, so it does not follow this compose project's name.
+  # bot and Playwright. Named explicitly: the bot creates it, the others only join.
   default:
     name: zebaro-core_default
