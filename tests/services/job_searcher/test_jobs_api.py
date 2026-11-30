@@ -312,7 +312,7 @@ def test_one_vacancy_names_its_cv_and_what_it_lacks(client, jobs):
 
     assert (body["cv"], body["cv_sent"]) == ("backend", "ai")
     assert (body["cv_match"], body["cv_gaps"], body["cv_gaps_plus"]) == (["Python"], ["AWS"], [])
-    listed = client.get("/jobs", params={"status": "applied"}, headers=AUTH).json()["items"][0]
+    listed = _get(client, "/jobs", status="applied").json()["items"][0]
     assert listed["cv"] == "backend" and "cv_match" not in listed
 
 
