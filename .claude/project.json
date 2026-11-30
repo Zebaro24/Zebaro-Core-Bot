@@ -2,7 +2,7 @@
   "template": {
     "version": "1.5.4",
     "profile": "solo",
-    "addons": ["deploy"],
+    "addons": ["deploy", "arch-lint"],
     "overrides": [
       "scripts/gate.py",
       "scripts/release.py"
@@ -25,5 +25,20 @@
   },
   "release": {
     "version_file": "pyproject.toml"
-  }
+  },
+  "arch_lint": [
+    {
+      "name": "core knows no module",
+      "files": ["app/core/**/*.py"],
+      "forbid": "^\\s*(from|import)\\s+app\\.(modules|interfaces)\\b",
+      "why": "app/core is what every module stands on; the assembly lives in app/interfaces"
+    },
+    {
+      "name": "a module's core stays out of its interface",
+      "files": ["app/modules/**/*.py"],
+      "exclude": ["app/modules/*/tg/**/*.py", "app/modules/*/api.py", "app/modules/*/webhook.py"],
+      "forbid": "^\\s*(from|import)\\s+app\\.(interfaces\\b|modules\\.\\w+\\.(tg|api|webhook)\\b)",
+      "why": "Telegram, the API and the webhooks use the core, never the other way (CLAUDE.md)"
+    }
+  ]
 }

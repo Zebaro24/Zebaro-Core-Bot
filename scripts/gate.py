@@ -11,6 +11,9 @@ Checks (group)
   ruff         ruff check                 import order, style, bugs and
                                           insecure code patterns (S)    (lint)
   mypy         mypy app tests             types                         (lint)
+  deploy       scripts/deploy.py          compose follows the deploy std (lint)
+  arch         scripts/arch_lint.py       the layering rules in
+                                          .claude/project.json          (lint)
   pip-audit    pip-audit                  known CVEs in dependencies    (security)
   pytest       pytest                     tests; --strict adds coverage (tests)
 
@@ -71,6 +74,9 @@ CHECKS = [
     Spec("ruff", ["ruff", "check", "--output-format", "concise", *LINT_PATHS], "lint", False),
     Spec("mypy", ["mypy", *PATHS], "lint", True),
     Spec("deploy", ["python", "scripts/deploy.py"], "lint", False),
+    # The layering in CLAUDE.md: app/core knows no module, a module's core never imports its tg/,
+    # api.py, webhook.py or app/interfaces (rules in .claude/project.json, template addon arch-lint).
+    Spec("arch", ["python", "scripts/arch_lint.py"], "lint", False),
     # Needs the network (advisory database). A new CVE can turn this red without any
     # change on our side — that is the point of it, not a flake.
     Spec("pip-audit", ["pip-audit", "--progress-spinner", "off"], "security", True),
