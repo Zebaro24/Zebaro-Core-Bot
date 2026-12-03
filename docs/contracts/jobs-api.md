@@ -380,7 +380,9 @@ not stay in the numbers.
 
 ## GET /jobs/digest — weekly digest
 
-The same numbers the bot sends to Telegram on Fridays: the market and the owner's decisions over
+The numbers behind the bot's Friday message in Telegram (which since 03.12.2026 shows only the
+week's results and what to do: `me.week`, `me.outcomes`, `me.pending`, `me.dead_searches`,
+`me.filter_misses`, `market.missing_skills`, the `cv_gap` insight): the market and the owner's decisions over
 `days` days (1–180, 7 by default) with insights. Unlike the funnel, decisions here are counted **by
 the moment of decision** (the button press), and the market by vacancies of the owner's field
 (without a foreign stack and non-developer roles).
@@ -411,12 +413,19 @@ the moment of decision** (the button press), and the market by vacancies of the 
   `high`, `n`), `applicants`, `blockers` (what keeps the owner out: `senior`, `experience`,
   `english`, `office`, ...); `found_total` / `found_total_prev` (everything found, filtered out
   included: a fall here is the market), `new_filters` (filter reasons that took nothing last
-  period and at least 5 now: a rule the bot got, `{reason: count}`).
+  period and at least 5 now: a rule the bot got, `{reason: count}`), `missing_skills` (what the
+  surfaced vacancies require and the routed CV lacks — `cv_gaps`: up to 3 `{name, share}` with a
+  share of 10%+, empty under 5 surfaced).
 - `me` — decisions: `decisions` / `prev`, `apply_rate` / `apply_rate_prev`, `funnel` (`found`,
   `surfaced`, `opened`, `applied`), `pending`, `by_platform`, `outcomes` (what came of the
   applications, by platform), `by_tier_rate`, `searches` (best and worst searches over 4 weeks),
   `dead_searches`, `mismatch_reasons`, `not_interested_reasons`, `filter_misses`,
-  `avg_hours_to_action` (median), `applied_tech`.
+  `avg_hours_to_action` (median), `applied_tech`, `by_cv`; `week` — every application ever, read
+  for the period: `answers` that came in it (`positive`, `interviews`, `offers`, `rejected`; `late` — to an
+  application sent before the period), `closed_silent` (closed by the bot for silence, not an
+  answer), `reply_days_median` (application → its first answer over 4 weeks, `null` under 3),
+  `follow_up` (`count` and the oldest 3 `{title, company, link}` of the applications 7 days to the
+  silence limit old with no answer), `interviewing` (up to 3 with an interview in the last 30 days).
 - `market_insights` / `my_insights` — up to 5 insights: `{kind, ...numbers}`. `kind`: market —
   `seniority_wall`, `english_gate`, `tech_rising`, `tech_falling`, `volume` (with `total_change`),
   `filter_change` (the field moved by 20%+ while everything found did not: `change`, `total_change`,

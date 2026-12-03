@@ -1,7 +1,9 @@
 """The weekly digest: who the companies are looking for, and how the owner's search went.
 
-Two parts, two messages (06.10.2026), each in its own module — market.py and mine.py; this one
-reads the period and puts them together:
+Two parts, each in its own module — market.py and mine.py; this one reads the period and puts
+them together. The Jobs API returns all of it; Telegram (03.12.2026) shows one short message of
+what came of the applications and what to do next (`me.week`, `market.missing_skills`, the
+actionable insights) — the charts of the market and of his decisions led to no action:
 
 * market — the vacancies in his field found this period (not those built on another stack,
   not a non-developer role): what experience, English, work format and technologies they ask
@@ -24,10 +26,11 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, and_
 
+from app.core.config import settings
 from app.modules.jobs import store
 from app.modules.jobs.collect import runs
 from app.modules.jobs.report.market import market_insights, market_stats
-from app.modules.jobs.report.mine import DECISIONS, cv_stats, my_insights, my_stats
+from app.modules.jobs.report.mine import DECISIONS, cv_stats, my_insights, my_stats, week_results
 from app.modules.jobs.store import J
 
 logger = logging.getLogger("job_searcher.digest")
@@ -72,6 +75,7 @@ async def get_digest(days: int = 7, *, strict: bool = False) -> dict[str, Any]:
 
     me = my_stats(this_week, last_week, window, pending, now, found, current_searches=set(urls))
     me["by_cv"] = cv_stats(applied_all, window, found)
+    me["week"] = week_results(applied_all, since, now, window_start, settings.no_response_days)
     # The boards as the runs saw them (26.11.2026); before the first recorded day, the old guess.
     sources = await runs.period_sources(since, now, found)
     return {

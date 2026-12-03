@@ -8,12 +8,8 @@ if "app.core.config" not in sys.modules:
     sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
 from app.modules.jobs.report.market import market_insights, market_stats, salary_value
-from app.modules.jobs.report.mine import my_insights, my_stats, search_label
-from app.modules.jobs.tg.formatters.stats import (
-    format_digest_plain,
-    format_market_rich,
-    format_me_rich,
-)
+from app.modules.jobs.report.mine import my_insights, my_stats, search_label, week_results
+from app.modules.jobs.tg.formatters.stats import format_digest_plain, format_week_rich
 
 NOW = datetime(2026, 10, 6, 12)
 
@@ -148,23 +144,17 @@ def _digest():
     }
 
 
-def test_the_digest_renders_in_two_messages_and_a_plain_fallback():
+def test_the_week_is_one_short_message_and_a_plain_fallback():
     digest = _digest()
 
-    market, me, plain = format_market_rich(digest), format_me_rich(digest), format_digest_plain(digest)
+    rich, plain = format_week_rich(digest), format_digest_plain(digest)
 
-    assert "Кого ищут компании" in market and "29.09 — 06.10.2026" in market
-    assert "<pre>" in market and "Что отсекает тебя" in market and "💡 Выводы" in market
-    assert "Твои отклики" in me and "Воронка недели" in me
-    assert "Ничего не дали за период: <b>Work.ua</b>" in me
-    assert "<b>Dou</b>" not in me and "&lt;b&gt;Dou&lt;/b&gt;" in me  # names are escaped
-    assert "Вакансии за 7 дней" in plain
-
-
-def test_the_owner_is_marked_on_the_charts():
-    market = format_market_rich(_digest())
-
-    assert "до B1" in market and "← ты" in market
+    assert "<h3>📅 Неделя 29.09 — 06.10</h3>" in rich
+    assert "✅ Откликов <b>1</b>" in rich and "📨 Ответов за неделю нет" in rich
+    assert "✋ Сделать" in rich and "✅ Делать ничего не нужно" in rich  # nothing fired
+    assert "<pre>" not in rich and "Кого ищут компании" not in rich  # the charts are gone
+    assert "Ничего не дали" not in rich  # the boards are the daily message's
+    assert "<b>📅 Неделя 29.09 — 06.10</b>" in plain and "<details>" not in plain
 
 
 def test_a_search_never_lands_on_both_lists_or_under_a_thumbs_up_at_zero():
@@ -205,14 +195,15 @@ def test_what_came_of_the_applications_counts_each_step_with_the_ones_past_it():
     assert outcomes["by_platform"][0] == {"platform": "Dou", "applied": 3, "replied": 2, "interview": 2,
                                           "offer": 1, "rejected": 0}  # fmt: skip
     digest = {**_digest(), "me": my_stats(applied, [], applied, [], NOW, [])}
-    assert "После отклика" in format_me_rich(digest)
+    assert "📊 За 4 недели: 4 откликов → 👍 2 · 🗓 2 · 🎉 1 · ❌ 1" in format_week_rich(digest)
+    assert "Ответили по площадкам · 4 недели: Dou 2/3 · Djinni 0/1" in format_week_rich(digest)
 
 
 def test_no_outcome_yet_shows_no_section():
     applied = [_doc(user_status="applied", status_updated_at=NOW)]
 
     assert my_stats(applied, [], applied, [], NOW, [])["outcomes"] is None
-    assert "После отклика" not in format_me_rich(_digest())
+    assert "За 4 недели" not in format_week_rich(_digest())
 
 
 @pytest.mark.asyncio
@@ -247,9 +238,6 @@ def test_a_field_shrunk_by_a_new_filter_is_not_read_as_the_market():
     assert "volume" not in [item["kind"] for item in insights]
     assert round(change["change"], 2) == -0.5 and change["total_change"] == 0
 
-    text = format_market_rich({**_digest(), "market": market, "market_insights": insights})
-    assert "это новый фильтр бота (data / ML / DevOps — не под резюме 5), а не рынок" in text
-
 
 def test_a_fall_of_everything_found_is_still_the_market():
     prev = [_doc(moderation="sent", matched_stack=["Python"]) for _ in range(10)]
@@ -260,9 +248,86 @@ def test_a_fall_of_everything_found_is_still_the_market():
     assert "volume" in kinds and "filter_change" not in kinds
 
 
-def test_boards_left_for_the_home_pc_are_not_called_broken():
-    digest = {**_digest(), "silent_sources": [], "sources": {"not_searched": ["Work.ua"], "broken": []}}
+# --- the week's results and what to do (03.12.2026) ------------------------------------------
 
-    me = format_me_rich(digest)
 
-    assert "Ничего не дали" not in me and "🏠 Не искались — ПК был выключен: Work.ua" in me
+def _applied(days_ago: float, **fields):
+    return _doc(user_status="applied", status_updated_at=NOW - timedelta(days=days_ago), **fields)
+
+
+def _week(docs):
+    return week_results(docs, NOW - timedelta(days=7), NOW, NOW - timedelta(days=28), silence_days=21)
+
+
+def test_an_answer_this_week_counts_also_for_an_older_application():
+    docs = [
+        _applied(2, outcome="reply", outcome_at=NOW - timedelta(days=1)),
+        _applied(12, outcome="interview", outcome_at=NOW - timedelta(days=3)),  # applied two weeks ago
+        _applied(20, outcome="rejected", outcome_at=NOW - timedelta(days=5)),
+        _applied(30, outcome="rejected", outcome_at=NOW - timedelta(days=2), status_reason="no_response"),
+        _applied(15, outcome="reply", outcome_at=NOW - timedelta(days=10)),  # an answer of last week
+        _applied(6, outcome="offer", outcome_at=NOW - timedelta(days=1), history=[
+            {"to": "applied", "occurred_at": NOW - timedelta(days=6)},
+            {"to": "replied", "occurred_at": NOW - timedelta(days=5)},  # the first answer: a day after
+            {"to": "offer", "occurred_at": NOW - timedelta(days=1)},
+        ]),
+    ]  # fmt: skip
+
+    week = _week(docs)
+
+    assert (week["answers"], week["positive"], week["interviews"], week["rejected"]) == (4, 3, 1, 1)
+    assert week["offers"] == 1
+    assert week["late"] == 2 and week["closed_silent"] == 1  # the silence is not an answer
+    assert week["reply_days_median"] == 5.0  # 1, 1, 5, 9, 15 days: the bot's silence left out
+    assert [item["title"] for item in week["interviewing"]] == [None]
+
+
+def test_who_to_remind_is_a_week_to_the_silence_without_an_answer():
+    docs = [
+        _applied(3, company="Fresh"),
+        _applied(8, company="Remind", link="https://x/1"),
+        _applied(19, company="Oldest"),
+        _applied(22, company="Silence closes it"),
+        _applied(10, company="Answered", outcome="reply", outcome_at=NOW),
+    ]
+
+    follow = _week(docs)["follow_up"]
+
+    assert follow["count"] == 2 and [item["company"] for item in follow["items"]] == ["Oldest", "Remind"]
+
+
+def test_to_do_lines_show_only_what_fired():
+    me = my_stats([], [], [], [], NOW, [])
+    me["week"] = _week([_applied(9, company="<Acme>", link="https://x/?a=1&b=2"), _applied(4, outcome="interview",
+                        outcome_at=NOW - timedelta(days=1), company="Beta")])  # fmt: skip
+    me["pending"] = {"count": 4, "old": 4}
+    me["dead_searches"] = ["Djinni · react"]
+    me["filter_misses"] = {"mismatch": 3, "promised": 10, "reasons": {"experience": 2, "english": 1}}
+    digest = {**_digest(), "me": me}
+
+    text = format_week_rich(digest)
+
+    assert "🗓 Идут интервью: Beta" in text
+    assert (
+        '📬 Без ответа больше недели — напомнить о себе: <b>1</b> · <a href="https://x/?a=1&amp;b=2">&lt;Acme&gt;</a>'
+        in text
+    )
+    assert "⏳ 🔥 ждут решения дольше 3 дней: <b>4</b>" in text
+    assert "🗑 Поиски без единого отклика за 4 недели — убрать: Djinni · react" in text
+    assert "🔧 Фильтр прислал 🔥, куда ты не прошёл: 3 из 10, чаще всего — опыт" in text
+    assert "Делать ничего не нужно" not in text
+    assert "<a " not in format_digest_plain(digest)  # plain names, no links
+
+
+def test_the_skills_asked_and_missing_from_the_cv():
+    found = [_doc(moderation="sent", matched_stack=["Python"], cv_gaps=["Docker", "AWS"]) for _ in range(4)]
+    found += [_doc(moderation="sent", matched_stack=["Python"], cv_gaps=["Kafka"]) for _ in range(6)]
+    found += [_doc(moderation="sent", matched_stack=["Python"]) for _ in range(20)]
+
+    market = market_stats(found, [])
+
+    assert market["missing_skills"][0] == {"name": "Kafka", "share": 0.2}
+    assert [item["name"] for item in market["missing_skills"]] == ["Kafka", "Docker", "AWS"]
+    text = format_week_rich({**_digest(), "market": market})
+    assert "🧩 Просят, а в CV нет: Kafka 20% · Docker 13% · AWS 13% (из 30 присланных)" in text
+    assert market_stats(found[:3], [])["missing_skills"] == []  # too few to say

@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from app.modules.jobs.report import events
 from app.modules.jobs.report.market import MAX_INSIGHTS, MIN_FOR_SHARE, SURFACED
 from app.modules.jobs.select import cv
 
@@ -317,3 +318,83 @@ def my_insights(me: dict[str, Any], market: dict[str, Any]) -> list[dict[str, An
 def _change(market: dict[str, Any]) -> float | None:
     prev = market.get("in_field_prev")
     return market["in_field"] / prev - 1 if prev else None
+
+
+# --- the week's results and what to do (03.12.2026) ------------------------------------------
+# The Telegram digest is these lines now: what came of the applications, and the few things to
+# do next week. The charts of the market and of his decisions said nothing he could act on.
+
+FOLLOW_UP_DAYS = 7  # an application this old with no answer: worth a reminder
+INTERVIEW_FRESH_DAYS = 30  # an interview older than this with no later outcome is not "in progress"
+NO_RESPONSE = "no_response"  # status/silence.py: closed by the bot after the silence, not an answer
+_ANSWERED = (*_REPLIED, "rejected")
+_REFS = 3
+
+
+def _ref(doc: dict[str, Any]) -> dict[str, Any]:
+    return {"title": doc.get("title"), "company": doc.get("company"), "link": doc.get("link")}
+
+
+def _days(later: datetime, earlier: datetime) -> float:
+    return (later - earlier).total_seconds() / 86400
+
+
+def _first_answer_days(doc: dict[str, Any], window_start: datetime) -> float | None:
+    """Days from the application to its first answer, if that came in the window. From the history:
+    `outcome_at` is the latest step (reply → interview → rejected), not the first answer."""
+    if doc.get("history"):
+        answers = events.reply_hours(events.counted(doc["history"]))
+        return answers[0][1] / 24 if answers and answers[0][0] >= window_start else None
+    applied_at, answered_at = doc.get("status_updated_at"), doc["outcome_at"]
+    if answered_at < window_start or not applied_at or answered_at < applied_at:
+        return None
+    return _days(answered_at, applied_at)
+
+
+def week_results(
+    applied_all: list[dict[str, Any]], since: datetime, now: datetime, window_start: datetime, silence_days: int
+) -> dict[str, Any]:
+    """Every application ever, read for the week: the answers that came in it (to older applications
+    too — an answer comes days after), how long answers take, the applications to remind of (before
+    the silence closes them at `silence_days`) and the interviews going on."""
+    answered = [
+        doc
+        for doc in applied_all
+        if doc.get("outcome") in _ANSWERED and doc.get("outcome_at") and doc.get("status_reason") != NO_RESPONSE
+    ]
+    week = [doc for doc in answered if doc["outcome_at"] >= since]
+    waits = [days for doc in answered if (days := _first_answer_days(doc, window_start)) is not None]
+    follow_up = sorted(
+        (
+            doc
+            for doc in applied_all
+            if not doc.get("outcome")
+            and doc.get("status_updated_at")
+            and FOLLOW_UP_DAYS <= _days(now, doc["status_updated_at"]) < silence_days
+        ),
+        key=lambda doc: doc["status_updated_at"],
+    )
+    interviewing = [
+        doc
+        for doc in applied_all
+        if doc.get("outcome") == "interview"
+        and doc.get("outcome_at")
+        and _days(now, doc["outcome_at"]) < INTERVIEW_FRESH_DAYS
+    ]
+    return {
+        "answers": len(week),
+        "positive": sum(doc["outcome"] in _REPLIED for doc in week),
+        "rejected": sum(doc["outcome"] == "rejected" for doc in week),
+        "interviews": sum(doc["outcome"] == "interview" for doc in week),
+        "offers": sum(doc["outcome"] == "offer" for doc in week),
+        "late": sum(bool(doc.get("status_updated_at")) and doc["status_updated_at"] < since for doc in week),
+        "closed_silent": sum(
+            doc.get("status_reason") == NO_RESPONSE and bool(doc.get("outcome_at")) and doc["outcome_at"] >= since
+            for doc in applied_all
+        ),
+        "reply_days_median": round(median(waits), 1) if len(waits) >= 3 else None,
+        "follow_up": {"count": len(follow_up), "items": [_ref(doc) for doc in follow_up[:_REFS]]},
+        "interviewing": [
+            _ref(doc) for doc in sorted(interviewing, key=lambda d: d["outcome_at"], reverse=True)[:_REFS]
+        ],
+    }

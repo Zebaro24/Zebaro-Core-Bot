@@ -50,7 +50,7 @@ Multi-platform automation bot: Telegram, Discord, FastAPI webhooks, Docker contr
 - Three tiers (on target / your stack / partial) with warnings (no Python in an AI vacancy is a ⛔ line of its own), apply / mismatch / not-interested buttons with reasons; the partial tier arrives as one summary message with "open" buttons
 - The day's message opens with the search figures, refreshed every run and there from 10:00 even with no partial match: the run count, distinct cards seen (a card every run sees counts once), new, filtered out and why, sent; a board that showed no card (broken), pages that failed, boards skipped for the home PC. Counted per run in kv `job_day:<date>` (`modules/jobs/collect/runs.py`)
 - The description highlights the stack and the red flags (another stack, 4+ years, senior, English above B1, office)
-- Cross-site duplicate marks, the company's history (other vacancies answered or opened there, 180 days), muting a company, outcomes after applying (reply / interview / offer / rejection), a two-part weekly digest (market and own decisions)
+- Cross-site duplicate marks, the company's history (other vacancies answered or opened there, 180 days), muting a company, outcomes after applying (reply / interview / offer / rejection), a weekly digest on Fridays: one message of the week's results (applications, answers, the last four weeks) and what to do (interviews going on, whom to remind, undecided 🔥, dead searches, the filter's misses, the CV to rework, skills asked and missing)
 
 **VPN (WireGuard via wg-easy)**
 - `zebaro-core-vpn` runs wg-easy in the host network: `10.0.0.1` is the server itself (Samba, the home PC at `10.0.0.2`)

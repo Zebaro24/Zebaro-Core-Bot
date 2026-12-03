@@ -143,7 +143,25 @@ def market_stats(found: list[dict[str, Any]], found_prev: list[dict[str, Any]] |
             else None
         ),
         "blockers": {reason: blockers[reason] for reason in _REACH_REASONS if blockers.get(reason)},
+        # What the vacancies sent to him require and his CV lacks (03.12.2026): the one market
+        # figure he can act on — learn it, or put it in the CV if he has it.
+        "missing_skills": _missing_skills(surfaced),
     }
+
+
+MISSING_MIN_SHARE = 0.1
+MISSING_SHOWN = 3
+
+
+def _missing_skills(surfaced: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if len(surfaced) < MIN_FOR_SHARE:
+        return []
+    gaps = Counter(name for doc in surfaced for name in dict.fromkeys(doc.get("cv_gaps") or []))
+    return [
+        {"name": name, "share": count / len(surfaced)}
+        for name, count in gaps.most_common(MISSING_SHOWN)
+        if count / len(surfaced) >= MISSING_MIN_SHARE
+    ]
 
 
 def market_insights(market: dict[str, Any]) -> list[dict[str, Any]]:

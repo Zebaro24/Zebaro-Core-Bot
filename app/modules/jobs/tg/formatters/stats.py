@@ -1,8 +1,9 @@
-"""The weekly digest in Telegram: "who the companies look for" and "your applications".
+"""The weekly digest in Telegram (03.12.2026): one short message — what came of the applications
+this week, and what to do next week. Nothing else: the charts of the market and of his decisions
+that were here led to no action, and the daily message already says how the boards are doing.
 
-modules/jobs/report/digest.py computes everything; here it is laid out as a rich message:
-a row of key figures, bar charts in <pre> (monospace keeps the bars aligned), a mark where
-the owner stands, and the insights in words.
+modules/jobs/report/digest.py computes everything (the Jobs API returns all of it); here the few
+lines are picked and worded. A "to do" line appears only when it has something to say.
 """
 
 import html
@@ -33,6 +34,7 @@ REASONS = {
     "frontend": "фронтенд без Python",
     "muted company": "компания в 🔕",
 }
+# Why he could not apply to a vacancy the filter promised: the filter's weak spot.
 MISMATCH_REASONS = {
     "experience": "опыт",
     "location": "офис / страна",
@@ -41,169 +43,17 @@ MISMATCH_REASONS = {
     "site": "сайт не пустил",
     "other": "другое",
 }
-REJECT_REASONS = {
-    "role": "роль", "stack": "стек", "domain": "домен", "conditions": "условия",
-    "position_closed": "уже закрыта", "other": "просто нет",
-    "muted": "компания в 🔕",
-}  # fmt: skip
-_FORMATS = {"remote": "удалённо", "office_or_remote": "офис / удалённо", "hybrid": "гибрид", "office": "офис"}
-# Words, not the fire emoji: inside <pre> one, two or three emoji break the column of bars.
-_TIERS = {"top": "в яблочко", "sent": "твой стек", "review": "частично"}
-
-_BAR = 12
-_YOU = "  ← ты"
 
 
 def _pct(value: float | None) -> str:
     return f"{value:.0%}" if value is not None else "—"
 
 
-def _bar(share: float, cells: int = _BAR) -> str:
-    filled = max(0, min(cells, round(share * cells)))
-    if share > 0 and filled == 0:
-        filled = 1  # a thin sliver: "some", not "none"
-    return "▰" * filled + "▱" * (cells - filled)  # the same bars as /server_speed
-
-
-def _chart(rows: list[tuple[str, float, str]], mark: str | None = None) -> str:
-    """Bars in a monospace block: label, bar, figure — and "← ты" on the owner's row."""
-    width = max((len(label) for label, _, _ in rows), default=0)
-    lines = [
-        f"{label.ljust(width)} {_bar(share)} {figure}{_YOU if label == mark else ''}" for label, share, figure in rows
-    ]
-    return "<pre>" + html.escape("\n".join(lines)) + "</pre>"
-
-
-def _arrow(delta: float | None) -> str:
-    if delta is None:
-        return ""
-    if delta >= 0.08:
-        return " ↑"
-    if delta <= -0.08:
-        return " ↓"
-    return ""
-
-
-def _trend(now: int, before: int | None) -> str:
-    if not before or now == before:
-        return ""
-    change = now / before - 1
-    return f" {'▲' if change > 0 else '▼'}{abs(change):.0%}"
-
-
 def _period(digest: dict[str, Any]) -> str:
     since, until = digest.get("since"), digest.get("until")
     if isinstance(since, datetime) and isinstance(until, datetime):
-        return f"{since:%d.%m} — {until:%d.%m.%Y}"
+        return f"{since:%d.%m} — {until:%d.%m}"
     return f"за {digest['period_days']} дней"
-
-
-def _kpis(cells: list[tuple[str, str]]) -> str:
-    heads = "".join(f"<th>{title}</th>" for title, _ in cells)
-    values = "".join(f'<td align="center"><b>{value}</b></td>' for _, value in cells)
-    return f"<table bordered compact><tr>{heads}</tr><tr>{values}</tr></table>"
-
-
-def _bucket_chart(counter: dict[str, int], labels: dict[str, str], mark: str) -> str:
-    known = {key: count for key, count in counter.items() if key != "?"}
-    total = sum(known.values())
-    if not total:
-        return "<p><i>Пока не указывают</i></p>"
-    rows = [(labels.get(key, key), count / total, f"{count / total:>4.0%}") for key, count in known.items()]
-    chart = _chart(rows, mark=labels.get(mark, mark))
-    if counter.get("?"):
-        chart += f"<p><i>Не указано ещё в {counter['?']}</i></p>"
-    return chart
-
-
-# --- the market ----------------------------------------------------------------------------
-
-
-def _market_insight(item: dict[str, Any]) -> str:
-    kind = item["kind"]
-    if kind == "seniority_wall":
-        return (
-            f"🧱 Главная стена — уровень: <b>{_pct(item['share'])}</b> вакансий твоей области ({item['count']}) "
-            "ищут senior, lead или 4+ лет."
-        )
-    if kind == "english_gate":
-        return (
-            f"🗣 Где уровень назван, твоего B1 хватает в <b>{_pct(item['b1_share'])}</b>. B2 открыл бы ещё "
-            f"<b>{item['b2_count']}</b> вакансий за неделю — самый дешёвый рычаг."
-        )
-    if kind == "tech_rising":
-        return f"📈 Чаще стали просить: <b>{html.escape(', '.join(item['names']))}</b>."
-    if kind == "tech_falling":
-        return f"📉 Реже стали просить: {html.escape(', '.join(item['names']))}."
-    if kind == "volume":
-        word = "больше" if item["change"] > 0 else "меньше"
-        return f"📦 Вакансий на <b>{abs(item['change']):.0%} {word}</b>, чем неделей раньше."
-    if kind == "filter_change":
-        names = ", ".join(f"{REASONS.get(r, r)} {n}" for r, n in item["filters"].items())
-        word = "меньше" if item["change"] < 0 else "больше"
-        return (
-            f"🧹 В твоей области на {abs(item['change']):.0%} {word} — это новый фильтр бота ({html.escape(names)}), "
-            f"а не рынок: всего найдено {item['total_change']:+.0%} к прошлой неделе."
-        )
-    if kind == "competition":
-        return (
-            f"👥 На вакансию Djinni в среднем <b>{item['median']}</b> откликов — сильное резюме и быстрый ответ "
-            "решают больше, чем количество."
-        )
-    return ""
-
-
-def format_market_rich(digest: dict[str, Any]) -> str:
-    market = digest["market"]
-    tiers = market["by_tier"]
-    salary = market["salary"]
-    applicants = market["applicants"]
-    parts = [
-        "<h2>🌍 Кого ищут компании</h2>",
-        f"<p><i>{_period(digest)} · вакансии твоей области: Python, React, AI</i></p>",
-        _kpis(
-            [
-                ("📦 Вакансий", f"{market['in_field']}{_trend(market['in_field'], market['in_field_prev'])}"),
-                ("🎯 Подходят тебе", f"{market['surfaced']} · {_pct(market['reach_share'])}"),
-                ("💰 Медиана", f"${salary['median']}" if salary else "—"),
-                ("👥 Откликов", str(applicants["median"]) if applicants else "—"),
-            ]
-        ),
-        f"<p>Прислал: 🔥🔥🔥 <b>{tiers['top']}</b> · 🔥 <b>{tiers['sent']}</b> · 👀 <b>{tiers['review']}</b></p>",
-        "<h4>🎓 Сколько опыта просят</h4>",
-        _bucket_chart(market["years"], {"≤1": "до 1 г", "2": "2 г", "3": "3 г", "4+": "4+ л"}, "3"),
-        "<h4>🗣 Какой английский</h4>",
-        _bucket_chart(market["english"], {"≤B1": "до B1", "B2": "B2", "C1+": "C1+"}, "≤B1"),
-    ]
-    if market["top_tech"]:
-        rows = [
-            (tech["name"], tech["share"], f"{tech['share']:>4.0%}{_arrow(tech['delta'])}")
-            for tech in market["top_tech"]
-        ]
-        parts += ["<h4>🧰 Что просят чаще всего</h4>", _chart(rows)]
-    if market["work_format"]:
-        total = sum(market["work_format"].values())
-        line = " · ".join(f"{_FORMATS.get(k, k)} {v / total:.0%}" for k, v in market["work_format"].items())
-        parts.append(f"<p>📍 Формат: {html.escape(line)}</p>")
-    if salary:
-        parts.append(
-            f"<p>💰 Зарплаты: медиана <b>${salary['median']}</b>, половина вакансий — от ${salary['low']} "
-            f"до ${salary['high']} (по {salary['n']} с вилкой)</p>"
-        )
-    if market["blockers"]:
-        total = market["in_field"] or 1
-        rows = [
-            (REASONS.get(reason, reason), count / total, f"{count:>3}") for reason, count in market["blockers"].items()
-        ]
-        parts += ["<h4>🚧 Что отсекает тебя</h4>", _chart(rows)]
-    insights = [text for item in digest.get("market_insights") or [] if (text := _market_insight(item))]
-    if insights:
-        parts.append("<h4>💡 Выводы</h4><ul>" + "".join(f"<li>{text}</li>" for text in insights) + "</ul>")
-    parts.append(f"<footer>Из {market['in_field']} вакансий твоей области за неделю, без повторов</footer>")
-    return "".join(parts)
-
-
-# --- the owner -----------------------------------------------------------------------------
 
 
 def _cv_name(key: str) -> str:
@@ -211,213 +61,151 @@ def _cv_name(key: str) -> str:
     return resume.short if resume else key
 
 
-def _cv_section(by_cv: dict[str, Any] | None) -> list[str]:
-    """ "📎 По резюме": what each CV brought, how often it is sent, and the market for it."""
-    if not by_cv:
-        return []
-    parts = []
-    if sent := by_cv.get("sent"):
-        rows = [
-            (
-                _cv_name(row["cv"]),
-                row["replied"] / row["applied"] if row["applied"] else 0.0,
-                f"{row['replied']}/{row['applied']}"
-                + (f" 🗓{row['interview']}" if row["interview"] else "")
-                + (f" 🎉{row['offer']}" if row["offer"] else ""),
-            )
-            for row in sent
-        ]
-        parts += ["<h4>📎 По резюме — ответили из откликов · всё время</h4>", _chart(rows)]
-    rates = [row for row in by_cv.get("apply_rate") or [] if row["rate"] is not None]
-    market = by_cv.get("market") or {}
-    lines = []
-    if rates:
-        lines.append(
-            "Откликаешься · 4 недели: "
-            + " · ".join(f"{_cv_name(row['cv'])} {_pct(row['rate'])} из {row['decided']}" for row in rates)
-        )
-    if any(market.values()):
-        lines.append("Пришло за неделю: " + " · ".join(f"{_cv_name(key)} {count}" for key, count in market.items()))
-    if lines:
-        parts.append("<p>" + "<br>".join(html.escape(line) for line in lines) + "</p>")
-    return parts
+def _ref(item: dict[str, Any], rich: bool) -> str:
+    name = html.escape(item.get("company") or item.get("title") or "?")
+    link = item.get("link")
+    return f'<a href="{html.escape(link, quote=True)}">{name}</a>' if rich and link else name
 
 
-def _my_insight(item: dict[str, Any]) -> str:
-    kind = item["kind"]
-    if kind == "cv_gap":
-        return (
-            f"📎 На CV <b>{html.escape(_cv_name(item['worst']))}</b> отвечают реже всех — {_pct(item['worst_rate'])} "
-            f"из {item['worst_n']}, у {html.escape(_cv_name(item['best']))} {_pct(item['best_rate'])}. "
-            "Править его первым: заголовок, summary, первые два пункта."
-        )
-    if kind == "platform_gap":
-        blocked = f", ещё {item['worst_blocked']} раз сайт не пустил" if item["worst_blocked"] else ""
-        return (
-            f"🏆 Лучше всего у тебя на <b>{html.escape(item['best'])}</b> — {_pct(item['best_rate'])} откликов; "
-            f"на {html.escape(item['worst'])} — {_pct(item['worst_rate'])}{blocked}."
-        )
-    if kind == "tiers":
-        if item["top"] - item["review"] >= 0.15:
-            return (
-                f"🎯 Тиры работают: на 🔥🔥🔥 откликаешься в <b>{_pct(item['top'])}</b> случаев, на 👀 — в "
-                f"{_pct(item['review'])}. 👀 можно разбирать пачкой раз в день."
-            )
-        return (
-            f"🎯 Тиры почти не различаются ({_pct(item['top'])} против {_pct(item['review'])}) — "
-            "отмечай причины у «нет», фильтр по ним подстроится."
-        )
-    if kind == "main_gap":
-        reason = html.escape(MISMATCH_REASONS.get(item["reason"], str(item["reason"])))
-        years = f" (просят в среднем {item['years']} г.)" if item["reason"] == "experience" and item["years"] else ""
-        return f"🧩 Чаще всего не проходишь по пункту «<b>{reason}</b>» — {_pct(item['share'])}{years}."
-    if kind == "filter_miss":
-        reason = MISMATCH_REASONS.get(item["reason"] or "", "")
-        why = f", чаще всего — {reason}" if reason else ""
-        return f"🔧 Фильтр {item['count']} раз из {item['of']} прислал 🔥 не по требованиям{why}. Можно ужесточить."
-    if kind == "speed":
-        return (
-            f"⏱ Отвечаешь в среднем через <b>{item['hours']:.0f} ч</b>, а на вакансию Djinni за это время набегает "
-            f"~{item['applicants']} откликов. На 🔥🔥🔥 — в тот же день."
-        )
-    if kind == "backlog":
-        return f"⏳ {item['old']} вакансий ждут ответа дольше 3 дней — разбери или пропусти: их могли уже закрыть."
-    if kind == "dead_search":
-        labels = html.escape(", ".join(item["labels"]))
-        return f"🗑 Поиски без единого отклика за 4 недели: {labels} — кандидаты на удаление."
-    if kind == "trend":
-        word = "больше" if item["now"] > item["before"] else "меньше"
-        market = item["market_change"]
-        context = ""
-        if market is not None and abs(market) >= 0.1:
-            context = f" — и вакансий на рынке на {abs(market):.0%} {'больше' if market > 0 else 'меньше'}"
-        return f"📊 Откликов {word}, чем неделей раньше: {item['now']} против {item['before']}{context}."
-    return ""
+def _refs(items: list[dict[str, Any]], total: int, rich: bool) -> str:
+    more = f" +{total - len(items)}" if total > len(items) else ""
+    return ", ".join(_ref(item, rich) for item in items) + more
 
 
-def format_me_rich(digest: dict[str, Any]) -> str:
+def _results(digest: dict[str, Any]) -> list[str]:
+    """The week: applications sent, the answers that came, and the last four weeks in one line."""
     me = digest["me"]
-    now, before = me["decisions"], me["prev"]
-    hours = me["avg_hours_to_action"]
-    parts = [
-        "<h2>👤 Твои отклики</h2>",
-        f"<p><i>{_period(digest)}</i></p>",
-        _kpis(
-            [
-                ("✅ Откликов", f"{now['applied']}{_trend(now['applied'], before['applied'])}"),
-                ("🎯 От решений", _pct(me["apply_rate"])),
-                ("⏱ Реакция", f"{hours:.0f} ч" if hours is not None else "—"),
-                ("⏳ Ждут", str(me["pending"]["count"])),
-            ]
-        ),
-    ]
-    funnel = me["funnel"]
-    if funnel["found"]:
-        top = funnel["found"]
-        rows = [
-            ("Найдено", funnel["found"] / top, str(funnel["found"])),
-            ("Прислано", funnel["surfaced"] / top, str(funnel["surfaced"])),
-            ("Открыл", funnel["opened"] / top, str(funnel["opened"])),
-            ("Откликнулся", funnel["applied"] / top, str(funnel["applied"])),
-        ]
-        parts += ["<h4>🔻 Воронка недели</h4>", _chart(rows)]
-
-    answers = [
-        ("✅ отклик", "applied"),
-        ("🚫 не прохожу", "mismatch"),
-        ("👎 не интересно", "not_interested"),
-        ("⛔ не пустил", "blocked"),
-    ]
-    total = sum(now.values())
-    if total:
-        rows = [(label, now[key] / total, f"{now[key]:>3}{_trend(now[key], before[key])}") for label, key in answers]
-        parts += ["<h4>🗳 Твои ответы</h4>", _chart(rows)]
-
-    platforms = [p for p in me["by_platform"] if p["decided"]]
-    if platforms:
-        rows = [
-            (
-                p["platform"],
-                p["rate"] or 0.0,
-                f"{_pct(p['rate']):>4} из {p['decided']}" + (f" ⛔{p['blocked']}" if p["blocked"] else ""),
+    week = me.get("week") or {}
+    applied, before = me["decisions"]["applied"], me["prev"]["applied"]
+    lines = [f"✅ Откликов <b>{applied}</b>" + (f" · неделей раньше {before}" if before or applied else "")]
+    if answers := week.get("answers"):
+        split = " · ".join(
+            part
+            for part in (
+                f"🎉 оффер {week['offers']}" if week.get("offers") else "",
+                f"👍 {week['positive']}" if week.get("positive") else "",
+                f"🗓 интервью {week['interviews']}" if week.get("interviews") else "",
+                f"❌ {week['rejected']}" if week.get("rejected") else "",
             )
-            for p in platforms
-        ]
-        parts += ["<h4>🏁 Площадки — доля откликов</h4>", _chart(rows)]
-
-    if outcomes := me.get("outcomes"):
-        top = outcomes["applied"] or 1
-        rows = [
-            ("Откликнулся", 1.0, str(outcomes["applied"])),
-            ("Ответили", outcomes["replied"] / top, str(outcomes["replied"])),
-            ("Интервью", outcomes["interview"] / top, str(outcomes["interview"])),
-            ("Оффер", outcomes["offer"] / top, str(outcomes["offer"])),
-        ]
-        line = " · ".join(
-            f"{html.escape(p['platform'])} {p['replied']}/{p['applied']}"
-            for p in outcomes["by_platform"]
-            if p["applied"]
+            if part
         )
-        parts += [
-            "<h4>📨 После отклика · 4 недели</h4>",
-            _chart(rows),
-            f"<p>Ответили по площадкам: {line} · ❌ отказов {outcomes['rejected']}</p>",
-        ]
+        late = f", из них на старые отклики {week['late']}" if week.get("late") else ""
+        lines.append(f"📨 Ответов <b>{answers}</b> ({split}){late}")
+    else:
+        lines.append("📨 Ответов за неделю нет")
+    if week.get("closed_silent"):
+        lines[-1] += f" · 🔇 закрыто без ответа {week['closed_silent']}"
+    if outcomes := me.get("outcomes"):
+        steps = " · ".join(
+            part
+            for part in (
+                f"👍 {outcomes['replied']}",
+                f"🗓 {outcomes['interview']}" if outcomes["interview"] else "",
+                f"🎉 {outcomes['offer']}" if outcomes["offer"] else "",
+                f"❌ {outcomes['rejected']}" if outcomes["rejected"] else "",
+            )
+            if part
+        )
+        wait = week.get("reply_days_median")
+        when = f" · отвечают обычно через {wait:.0f} дн" if wait is not None else ""
+        lines.append(f"📊 За 4 недели: {outcomes['applied']} откликов → {steps}{when}")
+    return lines
 
-    parts += _cv_section(me.get("by_cv"))
 
-    tiers = me["by_tier_rate"]
-    if any(rate is not None for rate in tiers.values()):
-        rows = [(_TIERS[tier], rate, f"{rate:>4.0%}") for tier, rate in tiers.items() if rate is not None]
-        parts += ["<h4>🎯 Откликаешься по тирам (🔥🔥🔥 / 🔥 / 👀) · 4 недели</h4>", _chart(rows)]
+def _to_do(digest: dict[str, Any], rich: bool) -> list[str]:
+    """What to do next week; each line only when there is something to do."""
+    me = digest["me"]
+    week = me.get("week") or {}
+    lines = []
+    if interviewing := week.get("interviewing"):
+        lines.append("🗓 Идут интервью: " + _refs(interviewing, len(interviewing), rich))
+    follow = week.get("follow_up") or {}
+    if follow.get("count"):
+        lines.append(
+            f"📬 Без ответа больше недели — напомнить о себе: <b>{follow['count']}</b> · "
+            + _refs(follow["items"], follow["count"], rich)
+        )
+    if old := (me.get("pending") or {}).get("old"):
+        lines.append(f"⏳ 🔥 ждут решения дольше 3 дней: <b>{old}</b> — разбери, их могут закрыть")
+    if dead := me.get("dead_searches"):
+        lines.append("🗑 Поиски без единого отклика за 4 недели — убрать: " + html.escape(", ".join(dead[:3])))
+    misses = me.get("filter_misses")
+    if misses and misses["mismatch"] >= 2:
+        reasons: dict[str, int] = misses.get("reasons") or {}
+        top = max(reasons.items(), key=lambda item: item[1])[0] if reasons else ""
+        reason = MISMATCH_REASONS.get(top, "")
+        why = f", чаще всего — {reason}" if reason else ""
+        lines.append(f"🔧 Фильтр прислал 🔥, куда ты не прошёл: {misses['mismatch']} из {misses['promised']}{why}")
+    gap = next((item for item in digest.get("my_insights") or [] if item.get("kind") == "cv_gap"), None)
+    if gap:
+        lines.append(
+            f"📎 На CV {html.escape(_cv_name(gap['worst']))} отвечают реже — {_pct(gap['worst_rate'])} из "
+            f"{gap['worst_n']}, у {html.escape(_cv_name(gap['best']))} {_pct(gap['best_rate'])}: править его первым"
+        )
+    return lines
 
-    if me["mismatch_reasons"]:
-        reasons_total = sum(me["mismatch_reasons"].values())
-        rows = [(MISMATCH_REASONS.get(k, k), v / reasons_total, f"{v:>3}") for k, v in me["mismatch_reasons"].items()]
-        parts += ["<h4>🧩 Чего не хватает</h4>", _chart(rows)]
-    if me["not_interested_reasons"]:
-        line = " · ".join(f"{REJECT_REASONS.get(k, k)} {v}" for k, v in me["not_interested_reasons"].items())
-        parts.append(f"<p>👎 Не интересно: {html.escape(line)}</p>")
-    if me["applied_tech"]:
-        line = " · ".join(f"{t['name']} {t['share']:.0%}" for t in me["applied_tech"])
-        parts.append(f"<p>💼 Твой профиль по откликам: {html.escape(line)}</p>")
-    if searches := me["searches"]:
-        lines = [f"👍 {html.escape(s['label'])} — {s['rate']:.0%} из {s['n']}" for s in searches["best"]]
-        lines += [f"👎 {html.escape(s['label'])} — {s['rate']:.0%} из {s['n']}" for s in searches["worst"]]
-        parts.append("<h4>🔎 Поиски · 4 недели</h4><p>" + "<br>".join(lines) + "</p>")
 
-    insights = [text for item in digest.get("my_insights") or [] if (text := _my_insight(item))]
-    if insights:
-        parts.append("<h4>💡 Выводы</h4><ul>" + "".join(f"<li>{text}</li>" for text in insights) + "</ul>")
-    silent = digest.get("silent_sources") or []
-    if silent:
-        names = ", ".join(html.escape(name) for name in silent)
-        parts.append(f"<p>⚠️ Ничего не дали за период: <b>{names}</b> — или блокируют, или сломалась вёрстка.</p>")
-    unsearched = (digest.get("sources") or {}).get("not_searched") or []
-    if unsearched:
-        names = ", ".join(html.escape(name) for name in unsearched)
-        parts.append(f"<p>🏠 Не искались — ПК был выключен: {names}. Это не поломка площадки.</p>")
-    parts.append(f"<footer>{total} решений за неделю · считаются по моменту нажатия кнопки</footer>")
-    return "".join(parts)
+def _skills(digest: dict[str, Any]) -> str | None:
+    market = digest.get("market") or {}
+    missing = market.get("missing_skills") or []
+    if not missing:
+        return None
+    names = " · ".join(f"{html.escape(item['name'])} {_pct(item['share'])}" for item in missing)
+    return f"🧩 Просят, а в CV нет: {names} (из {market['surfaced']} присланных)"
+
+
+def _details(digest: dict[str, Any]) -> list[str]:
+    """Behind the fold: the figures the "to do" lines come from."""
+    me, lines = digest["me"], []
+    if outcomes := me.get("outcomes"):
+        boards = " · ".join(
+            f"{html.escape(row['platform'])} {row['replied']}/{row['applied']}" for row in outcomes["by_platform"]
+        )
+        lines.append(f"Ответили по площадкам · 4 недели: {boards}")
+    if sent := (me.get("by_cv") or {}).get("sent"):
+        rows = " · ".join(
+            f"{html.escape(_cv_name(row['cv']))} {row['replied']}/{row['applied']}"
+            + (f" 🗓{row['interview']}" if row["interview"] else "")
+            for row in sent
+        )
+        lines.append(f"По резюме · всё время: {rows}")
+    if searches := me.get("searches"):
+        best = " · ".join(f"{html.escape(s['label'])} {_pct(s['rate'])} из {s['n']}" for s in searches["best"])
+        worst = " · ".join(f"{html.escape(s['label'])} {_pct(s['rate'])} из {s['n']}" for s in searches["worst"])
+        lines.append(
+            "Поиски · 4 недели: "
+            + " · ".join(p for p in (f"👍 {best}" if best else "", f"👎 {worst}" if worst else "") if p)
+        )
+    if salary := (digest.get("market") or {}).get("salary"):
+        lines.append(
+            f"💰 Зарплаты в твоей области: медиана ${salary['median']}, "
+            f"половина ${salary['low']}–{salary['high']} (по {salary['n']} с вилкой)"
+        )
+    return lines
+
+
+def _parts(digest: dict[str, Any], rich: bool) -> tuple[str, list[str], list[str], str | None, list[str]]:
+    head = f"📅 Неделя {_period(digest)}" if digest.get("period_days") == 7 else f"📅 {_period(digest)}"
+    to_do = _to_do(digest, rich) or ["✅ Делать ничего не нужно — всё разобрано"]
+    return head, _results(digest), to_do, _skills(digest), _details(digest)
+
+
+def format_week_rich(digest: dict[str, Any]) -> str:
+    head, results, to_do, skills, details = _parts(digest, rich=True)
+    text = f"<h3>{head}</h3><p>{'<br>'.join(results)}</p><h4>✋ Сделать</h4><p>{'<br>'.join(to_do)}</p>"
+    if skills:
+        text += f"<p>{skills}</p>"
+    if details:
+        text += f"<details><summary>📋 Подробнее</summary><p>{'<br>'.join(details)}</p></details>"
+    return text
 
 
 def format_digest_plain(digest: dict[str, Any]) -> str:
-    """Plain HTML fallback for when Telegram refuses the rich messages: the key numbers only."""
-    market, me = digest["market"], digest["me"]
-    now = me["decisions"]
-    years = " · ".join(f"{k} {v}" for k, v in market["years"].items())
-    english = " · ".join(f"{k} {v}" for k, v in market["english"].items())
-    platforms = "\n".join(
-        f"• {html.escape(p['platform'])}: {p['decided']} решений, ✅ {p['applied']} ({_pct(p['rate'])})"
-        for p in me["by_platform"]
-    )
-    text = (
-        f"<b>📊 Вакансии за {digest['period_days']} дней</b>\n\n"
-        f"🌍 В твоей области {market['in_field']}, прислал {market['surfaced']}\n"
-        f"Опыт: {years}\nАнглийский: {html.escape(english)}\n\n"
-        f"✅ {now['applied']} · 🚫 {now['mismatch']} · 👎 {now['not_interested']} · ⛔ {now['blocked']}\n"
-        f"Откликаешься на {_pct(me['apply_rate'])}\n"
-    )
-    if platforms:
-        text += f"\n{platforms}"
+    """The same lines as Telegram HTML, for when it refuses the rich message."""
+    head, results, to_do, skills, details = _parts(digest, rich=False)
+    text = f"<b>{head}</b>\n" + "\n".join(results) + "\n\n<b>✋ Сделать</b>\n" + "\n".join(to_do)
+    if skills:
+        text += f"\n\n{skills}"
+    if details:
+        text += "\n<blockquote expandable>" + "\n".join(details) + "</blockquote>"
     return text

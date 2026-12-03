@@ -15,7 +15,7 @@ from app.modules.jobs.select import cv, letters
 from app.modules.jobs.select.filter import evaluate, title_reject_reason
 from app.modules.jobs.status import status
 from app.modules.jobs.tg.formatters.card import cover_letter_html, cv_line, gaps_line, job_to_rich_html
-from app.modules.jobs.tg.formatters.stats import format_me_rich
+from app.modules.jobs.tg.formatters.stats import format_week_rich
 
 LONG = "We build a product for logistics companies and care about clean code. " * 4
 
@@ -147,7 +147,7 @@ def test_the_stats_per_cv_and_the_cv_to_rework_first():
     assert insight["kind"] == "cv_gap" and insight["worst"] == cv.AI and insight["best"] == cv.BACKEND
 
 
-def test_the_digest_shows_the_cv_section():
+def test_the_digest_shows_the_cvs_behind_the_fold():
     stats = cv_stats(_applied(cv.BACKEND, 6, 2), [], [])
     digest = {
         "period_days": 7, "since": datetime(2026, 11, 6), "until": datetime(2026, 11, 13),
@@ -160,8 +160,8 @@ def test_the_digest_shows_the_cv_section():
             "by_cv": stats,
         },
     }  # fmt: skip
-    html = format_me_rich(digest)
-    assert "📎 По резюме" in html and "Backend" in html and "2/6" in html
+    html = format_week_rich(digest)
+    assert "По резюме · всё время: Backend 2/6" in html
 
 
 class _Cursor:
