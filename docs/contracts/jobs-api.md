@@ -396,9 +396,9 @@ the moment of decision** (the button press), and the market by vacancies of the 
   "silent_sources": ["No Fluff Jobs"],
   "sources": {
     "days_recorded": 7,
-    "platforms": [{"platform": "Dou", "searches": 273, "cards": 5400, "failed": 0, "skipped": 0,
+    "platforms": [{"platform": "Dou", "searches": 273, "cards": 610, "views": 5400, "failed": 0, "skipped": 0,
                    "new": 83, "repeats": 0, "filtered_out": 66, "surfaced": 17}],
-    "cards": 9800, "new": 203, "filtered_out": 171, "reasons": {"senior": 26, "...": 0},
+    "cards": 1150, "views": 9800, "new": 203, "filtered_out": 171, "reasons": {"senior": 26, "...": 0},
     "by_tier": {"top": 1, "sent": 15, "review": 16},
     "broken": ["No Fluff Jobs"], "not_searched": ["Work.ua", "Robota.ua"], "skipped": ["LinkedIn", "Work.ua", "Robota.ua"]
   }
@@ -427,8 +427,10 @@ the moment of decision** (the button press), and the market by vacancies of the 
   parsing or a block): `sources.broken`. A period with no recorded runs (before 26.11.2026) falls
   back to "searched, no vacancy stored", which cannot tell a board skipped for the home PC.
 - `sources` — the boards as the hourly runs saw them, summed over the recorded days
-  (`days_recorded`; `null` when none): per platform `searches` opened, `cards` on their list pages
-  (known ones included), `failed` pages, `skipped` searches (home PC off), and the period's stored
+  (`days_recorded`; `null` when none): per platform `searches` opened, `cards` — distinct cards on their
+  list pages over the period (a card every hourly run sees counts once; the sum when a day of the
+  period was recorded without card ids, before 03.12.2026), `views` — the cards on the list pages
+  summed over the runs (known ones included), `failed` pages, `skipped` searches (home PC off), and the period's stored
   vacancies `new` / `filtered_out` / `surfaced`; `not_searched` — boards whose every search waited
   for the home PC: not searched, **not** broken.
 - Shares are from 0 to 1. A number with too little data behind it is `null`.
@@ -576,7 +578,7 @@ here, events before it stay `other` with `suggested_code`.
   «↩️ Отменить» and a link to the vacancy (loud ones) or goes into the session message, where the
   vacancy is a link.
 - **The 👀 digest** — one message a day, extended by editing; a decided vacancy gets its status
-  icon in it within a minute. It opens with the day's search figures (cards, new, filtered out and
+  icon in it within a minute. It opens with the day's search figures (the run count, distinct cards, new, filtered out and
   why, sent, broken or skipped boards), refreshed every run and sent from 10:00 even with no partial
   match.
 

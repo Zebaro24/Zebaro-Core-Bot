@@ -48,7 +48,7 @@ Multi-platform automation bot: Telegram, Discord, FastAPI webhooks, Docker contr
 - An early startup (founding / seed / stealth in the title or text) is never above the 👀 tier, with a warning — the target is companies of ~50 people and more; a stored id older than 60 days that was never answered no longer hides a live repost
 - Python is required: frontend, JS/TS full-stack and Node positions without it are filtered out (AI titles stay, marked)
 - Three tiers (on target / your stack / partial) with warnings (no Python in an AI vacancy is a ⛔ line of its own), apply / mismatch / not-interested buttons with reasons; the partial tier arrives as one summary message with "open" buttons
-- The day's message opens with the search figures, refreshed every run and there from 10:00 even with no partial match: cards seen, new, filtered out and why, sent; a board that showed no card (broken), pages that failed, boards skipped for the home PC. Counted per run in kv `job_day:<date>` (`modules/jobs/collect/runs.py`)
+- The day's message opens with the search figures, refreshed every run and there from 10:00 even with no partial match: the run count, distinct cards seen (a card every run sees counts once), new, filtered out and why, sent; a board that showed no card (broken), pages that failed, boards skipped for the home PC. Counted per run in kv `job_day:<date>` (`modules/jobs/collect/runs.py`)
 - The description highlights the stack and the red flags (another stack, 4+ years, senior, English above B1, office)
 - Cross-site duplicate marks, the company's history (other vacancies answered or opened there, 180 days), muting a company, outcomes after applying (reply / interview / offer / rejection), a two-part weekly digest (market and own decisions)
 

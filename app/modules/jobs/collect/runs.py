@@ -9,7 +9,11 @@ boards silent that were only skipped. So every run adds its figures to the day's
 * `runs`, `browser_down` (Playwright was not there), `home_down` (the PC did not answer),
   `crashed` (the run stopped on an error);
 * per board: `searches` opened, `cards` on their list pages (known ones included), `failed`
-  pages, `skipped` searches (the home PC was off).
+  pages, `skipped` searches (the home PC was off);
+* `seen`: per board, the ids of the cards on its list pages (03.12.2026). An hourly run sees mostly
+  the same cards again, so the summed `cards` read 863 on a day of 200 distinct ones: the day's
+  figure is the count of distinct ids, and `cards` stays as the total of views. Days recorded
+  before keep the sum (no `seen`).
 
 `day_stats` puts that next to the day's stored vacancies (new, filtered out and why, surfaced) for
 the day's Telegram message; `period_sources` sums it for the digest. Both are None when nothing was
@@ -56,6 +60,7 @@ async def record_run(
     browser_down: bool,
     home_down: bool,
     crashed: bool = False,
+    seen: dict[str, set[str]] | None = None,
     now: datetime | None = None,
 ) -> None:
     """Add one run to its day. Runs never overlap (job_notification's lock), so read-then-write is safe."""
@@ -68,9 +73,17 @@ async def record_run(
             total = platforms.setdefault(name, new_counts())
             for field in COUNTS:
                 total[field] = total.get(field, 0) + run.get(field, 0)
+        ids = {name: set(found) for name, found in (day.get("seen") or {}).items()}
+        for name, found in (seen or {}).items():
+            ids.setdefault(name, set()).update(found)
+        # Ids are kept from a day's first run only: a day already counted without them (a deploy
+        # mid-day) would read its later runs' few distinct cards as the whole day's.
+        counted = "seen" in day or (seen is not None and not day.get("runs"))
+        known = {"seen": {name: sorted(found) for name, found in ids.items()}} if counted else {}
         await sql.kv_merge(
             key,
             {
+                **known,
                 "runs": int(day.get("runs") or 0) + 1,
                 "browser_down": int(day.get("browser_down") or 0) + browser_down,
                 "home_down": int(day.get("home_down") or 0) + home_down,
@@ -83,11 +96,15 @@ async def record_run(
         logger.warning("Run figures not recorded: %s", e)
 
 
-def _board(name: str, run: dict[str, int], docs: list[dict[str, Any]]) -> dict[str, Any]:
+def _board(name: str, run: dict[str, int], seen: set[str] | None, docs: list[dict[str, Any]]) -> dict[str, Any]:
     kept = [doc for doc in docs if doc.get("user_status") != DUPLICATE]
+    counts = {field: int(run.get(field, 0)) for field in COUNTS}
     return {
         "platform": name,
-        **{field: int(run.get(field, 0)) for field in COUNTS},
+        **counts,
+        # Distinct cards; a day recorded before `seen` has only the views.
+        "cards": len(seen) if seen is not None else counts["cards"],
+        "views": counts["cards"],
         "new": len(kept),
         "repeats": len(docs) - len(kept),
         "filtered_out": sum(doc.get("moderation") == REJECTED for doc in kept),
@@ -95,18 +112,26 @@ def _board(name: str, run: dict[str, int], docs: list[dict[str, Any]]) -> dict[s
     }
 
 
-def _summarise(platforms: dict[str, dict[str, int]], docs: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarise(
+    platforms: dict[str, dict[str, int]], seen: dict[str, set[str]] | None, docs: list[dict[str, Any]]
+) -> dict[str, Any]:
     by_platform: dict[str, list[dict[str, Any]]] = {}
     for doc in docs:
         by_platform.setdefault(doc.get("platform_name") or "?", []).append(doc)
     names = sorted(set(platforms) | set(by_platform), key=lambda n: -int((platforms.get(n) or {}).get("cards", 0)))
-    boards = [_board(name, platforms.get(name) or {}, by_platform.get(name, [])) for name in names]
+    boards = [
+        _board(
+            name, platforms.get(name) or {}, None if seen is None else seen.get(name, set()), by_platform.get(name, [])
+        )
+        for name in names
+    ]
     kept = [doc for doc in docs if doc.get("user_status") != DUPLICATE]
     tiers = Counter(doc.get("moderation") for doc in kept)
     reasons = Counter(doc.get("filter_reason") or "?" for doc in kept if doc.get("moderation") == REJECTED)
     return {
         "platforms": boards,
         "cards": sum(board["cards"] for board in boards),
+        "views": sum(board["views"] for board in boards),
         "new": len(kept),
         "repeats": len(docs) - len(kept),
         "filtered_out": tiers.get(REJECTED, 0),
@@ -114,11 +139,16 @@ def _summarise(platforms: dict[str, dict[str, int]], docs: list[dict[str, Any]])
         "by_tier": {tier: tiers.get(tier, 0) for tier in SURFACED},
         # Pages loaded, and not one card on any: a broken selector or a block. A board whose every
         # page failed to load is not this — it shows as `failed`.
-        "broken": [b["platform"] for b in boards if b["searches"] > b["failed"] and not b["cards"]],
+        "broken": [b["platform"] for b in boards if b["searches"] > b["failed"] and not b["views"]],
         # Not opened at all this period: every search of it waited for the home PC.
         "not_searched": [b["platform"] for b in boards if b["skipped"] and not b["searches"]],
         "skipped": [b["platform"] for b in boards if b["skipped"]],
     }
+
+
+def _seen(day: dict[str, Any]) -> dict[str, set[str]] | None:
+    seen = day.get("seen")
+    return None if seen is None else {name: set(ids) for name, ids in seen.items()}
 
 
 async def day_stats(day: str) -> dict[str, Any] | None:
@@ -139,7 +169,7 @@ async def day_stats(day: str) -> dict[str, Any] | None:
         "browser_down": int(recorded.get("browser_down") or 0),
         "home_down": int(recorded.get("home_down") or 0),
         "crashed": int(recorded.get("crashed") or 0),
-        **_summarise(recorded.get("platforms") or {}, docs),
+        **_summarise(recorded.get("platforms") or {}, _seen(recorded), docs),
     }
 
 
@@ -147,6 +177,7 @@ async def period_sources(since: datetime, until: datetime, found: list[dict[str,
     """Per board over [since, until] (naive UTC): the recorded runs next to the vacancies `found` in it.
     None when no day of the period has a record."""
     platforms: dict[str, dict[str, int]] = {}
+    seen: dict[str, set[str]] | None = {}  # distinct over the period; None once a day has no ids
     recorded = 0
     first = since.replace(tzinfo=UTC).astimezone().date()
     last = until.replace(tzinfo=UTC).astimezone().date()
@@ -160,9 +191,15 @@ async def period_sources(since: datetime, until: datetime, found: list[dict[str,
                 total = platforms.setdefault(name, new_counts())
                 for field in COUNTS:
                     total[field] += int(run.get(field, 0))
+            ids = _seen(day)
+            if ids is None or seen is None:
+                seen = None
+                continue
+            for name, cards in ids.items():
+                seen.setdefault(name, set()).update(cards)
     except Exception as e:
         logger.warning("Run figures unavailable for the digest: %s", e)
         return None
     if not recorded:
         return None
-    return {"days_recorded": recorded, **_summarise(platforms, found)}
+    return {"days_recorded": recorded, **_summarise(platforms, seen, found)}

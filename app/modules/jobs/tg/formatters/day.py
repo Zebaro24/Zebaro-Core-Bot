@@ -1,5 +1,6 @@
 """The day's messages about the search: the review summary of the vacancies sent, and the day's
-figures at the head of the 👀 message (cards seen, new, filtered out and why, sent, the verdict).
+figures at the head of the 👀 message (distinct cards seen, how many runs, new, filtered out and why,
+sent, the verdict).
 """
 
 import html
@@ -161,11 +162,12 @@ def _day_parts(stats: dict[str, Any]) -> tuple[str, str, list[str], list[str]]:
     """(head, figures, verdict lines, detail lines) of the day's figures."""
     tiers = stats["by_tier"]
     stats = {**stats, "surfaced_total": sum(tiers.values())}
+    runs = stats["runs"]
     when = f" · обновлено {stats['last_run']}" if stats.get("last_run") else ""
     day = datetime.fromisoformat(stats["day"]).strftime("%d.%m")
-    cards = stats["cards"]
+    cards = stats["cards"]  # distinct over the day's runs, not summed per run (03.12.2026)
     figures = (
-        f"Просмотрено <b>{cards}</b> {_plural(cards, 'карточка', 'карточки', 'карточек')} · "
+        f"Уникальных карточек <b>{cards}</b> · "
         f"новых <b>{stats['new']}</b> · "
         f"отсеяно <b>{stats['filtered_out']}</b> · прислано <b>{stats['surfaced_total']}</b> "
         f"(🔥 {tiers['top'] + tiers['sent']} · 👀 {tiers['review']})"
@@ -176,8 +178,11 @@ def _day_parts(stats: dict[str, Any]) -> tuple[str, str, list[str], list[str]]:
     if stats["reasons"]:
         details.append("Все фильтры: " + html.escape(_reasons(stats["reasons"])))
     repeats = f" · повторов с других площадок {stats['repeats']}" if stats["repeats"] else ""
-    details.append(f"Прогонов {stats['runs']}{repeats}")
-    return f"📊 Поиск за {day}{when}", figures, _verdict(stats), details
+    views = stats.get("views", cards)
+    seen = f" · всего просмотров карточек {views}" if views != cards else ""
+    details.append(f"Прогонов {runs}{seen}{repeats}")
+    head = f"📊 Поиск за {day} · {runs} {_plural(runs, 'прогон', 'прогона', 'прогонов')}{when}"
+    return head, figures, _verdict(stats), details
 
 
 def day_stats_html(stats: dict[str, Any]) -> str:

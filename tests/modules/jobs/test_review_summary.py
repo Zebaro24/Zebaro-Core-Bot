@@ -153,8 +153,8 @@ async def test_from_ten_the_figures_come_even_with_no_partial_match(stores, mock
     await review_summary.add_to_summary(bot, [])
 
     text = bot.send_rich_message.await_args.kwargs["rich_message"].html
-    assert "📊 Поиск за 16.11 · обновлено 13:05" in text
-    assert "Просмотрено <b>60</b> карточек · новых <b>6</b> · отсеяно <b>6</b> · прислано <b>0</b>" in text
+    assert "📊 Поиск за 16.11 · 5 прогонов · обновлено 13:05" in text
+    assert "Уникальных карточек <b>60</b> · новых <b>6</b> · отсеяно <b>6</b> · прислано <b>0</b>" in text
     assert "Отсеяно: не разработка 4 · другой основной стек 1 · lead / head / architect 1" in text
     assert "✅ Площадки отвечают — под тебя пока ничего нового: это рынок, а не поломка" in text
     assert text.index("📊") < text.index("👀 Частичных совпадений пока нет")
@@ -174,7 +174,7 @@ async def test_the_figures_head_the_first_part_only_and_follow_each_run(stores, 
     await review_summary.add_to_summary(bot, [])  # a run with nothing new still refreshes the figures
 
     text = bot.edit_message_text.await_args.kwargs["rich_message"].html
-    assert "Просмотрено <b>80</b> карточек" in text and "Частичные совпадения за 16.11 — 1" in text
+    assert "Уникальных карточек <b>80</b>" in text and "Частичные совпадения за 16.11 — 1" in text
     assert "🏠 ПК не отвечал весь день — пропущены: LinkedIn" in text
     assert "✅ Остальные площадки отвечают" in text
 
@@ -190,6 +190,8 @@ def test_a_broken_board_and_a_dead_browser_say_so():
     assert "✅" not in text
     assert "<details><summary>📋 По площадкам и всем фильтрам</summary>" in text
     assert "Dou — 60 карточек · новых 6 · отсеяно 6 · прислано 0" in text
+    assert "Прогонов 5" in text and "просмотров" not in text  # no views recorded: nothing to add
+    assert "Прогонов 5 · всего просмотров карточек 240" in day_stats_html(_stats(views=240))
     assert "<blockquote expandable>" in day_stats_plain(stats)
 
 

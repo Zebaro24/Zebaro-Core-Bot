@@ -119,6 +119,7 @@ class JobParser:
         self.browser_down = False  # Playwright was not there: nothing was opened
         # Per board: searches opened, cards on their pages, pages that failed, searches skipped (runs.py).
         self.counts: dict[str, dict[str, int]] = {}
+        self.seen: dict[str, set[str]] = {}  # per board, the ids of its cards: the day counts distinct ones
 
     def _count(self, listeners: BaseListeners, field: str, n: int = 1) -> None:
         if listeners.platform_name:
@@ -252,6 +253,10 @@ class JobParser:
 
         jobs = self._parse_list(listeners, BeautifulSoup(html_content, "html.parser"), search_url)
         self._count(listeners, "cards", len(jobs))
+        if listeners.platform_name:
+            self.seen.setdefault(listeners.platform_name, set()).update(
+                key for job in jobs if (key := job.job_id or job.link)
+            )
         repeated = sum(not self.job_storage.add_job(job) for job in jobs)
 
         if jobs:

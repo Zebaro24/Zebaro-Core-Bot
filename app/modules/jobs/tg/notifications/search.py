@@ -126,7 +126,13 @@ async def _run_job_notification(bot: Bot) -> int:
     finally:
         # Whatever the run came to — nothing new, the browser down, a crash midway — the day's
         # message gets its figures (26.11.2026): a quiet day reads as quiet, a broken one as broken.
-        await record_run(parser.counts, browser_down=parser.browser_down, home_down=parser.home_down, crashed=crashed)
+        await record_run(
+            parser.counts,
+            browser_down=parser.browser_down,
+            home_down=parser.home_down,
+            crashed=crashed,
+            seen=parser.seen,
+        )
         shown = await add_to_summary(bot, summary)
     sent += shown
     logger.info("Job notification complete. Sent %d/%d jobs", sent, len(job_storage.jobs))

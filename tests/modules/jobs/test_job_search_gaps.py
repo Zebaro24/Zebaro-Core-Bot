@@ -164,6 +164,42 @@ async def test_the_runs_of_a_day_add_up_per_board(sql_db):
 
 
 @pytest.mark.asyncio
+async def test_a_card_seen_by_every_run_counts_once_a_day(sql_db):
+    from app.modules.jobs.collect.runs import day_stats, period_sources, record_run
+
+    for hour, ids in ((9, {"a", "b", "c"}), (10, {"b", "c", "d"}), (11, {"a", "d"})):
+        await record_run(
+            _run(Dou={"searches": 1, "cards": len(ids)}), browser_down=False, home_down=False,
+            seen={"Dou": ids}, now=datetime(2026, 12, 3, hour),
+        )  # fmt: skip
+    await record_run(
+        _run(Dou={"searches": 1, "cards": 2}), browser_down=False, home_down=False,
+        seen={"Dou": {"a", "e"}}, now=datetime(2026, 12, 4, 9),
+    )  # fmt: skip
+
+    stats = await day_stats("2026-12-03")
+    assert stats is not None
+    assert (stats["runs"], stats["cards"], stats["views"]) == (3, 4, 8)  # 8 views of 4 distinct cards
+    assert stats["platforms"][0]["cards"] == 4
+
+    week = await period_sources(datetime(2026, 12, 2, 12), datetime(2026, 12, 4, 12), [])
+    assert week is not None and week["cards"] == 5  # "a" again on the next day is still one card
+
+
+@pytest.mark.asyncio
+async def test_a_day_begun_without_ids_keeps_the_sum(sql_db):
+    from app.modules.jobs.collect.runs import day_stats, record_run
+
+    await record_run(_run(Dou={"cards": 10}), browser_down=False, home_down=False, now=datetime(2026, 12, 3, 9))
+    await record_run(
+        _run(Dou={"cards": 3}), browser_down=False, home_down=False, seen={"Dou": {"a"}}, now=datetime(2026, 12, 3, 10)
+    )  # the deploy came between the two runs
+
+    stats = await day_stats("2026-12-03")
+    assert stats is not None and stats["cards"] == 13  # not the one id of the run after it
+
+
+@pytest.mark.asyncio
 async def test_a_lost_count_never_fails_the_run(mocker):
     from app.modules.jobs.collect.runs import record_run
 
@@ -224,7 +260,7 @@ async def test_the_period_sums_the_recorded_days(sql_db):
 
     assert sources["days_recorded"] == 2
     assert sources["platforms"][0] == {
-        "platform": "Dou", "searches": 6, "cards": 100, "failed": 0, "skipped": 0,
+        "platform": "Dou", "searches": 6, "cards": 100, "views": 100, "failed": 0, "skipped": 0,
         "new": 1, "repeats": 0, "filtered_out": 1, "surfaced": 0,
     }  # fmt: skip
     assert sources["broken"] == [] and sources["not_searched"] == ["Work.ua"]
