@@ -10,7 +10,6 @@ from statistics import median
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from app.modules.jobs.report import events
 from app.modules.jobs.report.market import MAX_INSIGHTS, MIN_FOR_SHARE, SURFACED
 from app.modules.jobs.select import cv
 
@@ -343,6 +342,8 @@ def _first_answer_days(doc: dict[str, Any], window_start: datetime) -> float | N
     """Days from the application to its first answer, if that came in the window. From the history:
     `outcome_at` is the latest step (reply → interview → rejected), not the first answer."""
     if doc.get("history"):
+        from app.modules.jobs.report import events  # events → funnel → mine: imported when used
+
         answers = events.reply_hours(events.counted(doc["history"]))
         return answers[0][1] / 24 if answers and answers[0][0] >= window_start else None
     applied_at, answered_at = doc.get("status_updated_at"), doc["outcome_at"]

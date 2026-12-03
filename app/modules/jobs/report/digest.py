@@ -3,7 +3,9 @@
 Two parts, each in its own module — market.py and mine.py; this one reads the period and puts
 them together. The Jobs API returns all of it; Telegram (03.12.2026) shows one short message of
 what came of the applications and what to do next (`me.week`, `market.missing_skills`, the
-actionable insights) — the charts of the market and of his decisions led to no action:
+actionable insights) and a second one of plain counts over the developer vacancies found
+(`market.demand`: roles, experience, English, format, technologies) — the bar charts and the
+insights about the market before led to no action:
 
 * market — the vacancies in his field found this period (not those built on another stack,
   not a non-developer role): what experience, English, work format and technologies they ask
@@ -29,7 +31,7 @@ from sqlalchemy import ColumnElement, and_
 from app.core.config import settings
 from app.modules.jobs import store
 from app.modules.jobs.collect import runs
-from app.modules.jobs.report.market import market_insights, market_stats
+from app.modules.jobs.report.market import demand, market_insights, market_stats
 from app.modules.jobs.report.mine import DECISIONS, cv_stats, my_insights, my_stats, week_results
 from app.modules.jobs.store import J
 
@@ -40,9 +42,9 @@ AWAITING = ("top", "sent")  # the tiers whose vacancies wait for an answer
 SEARCH_WINDOW_DAYS = 28
 
 
-async def _find(query: ColumnElement[bool], strict: bool = False) -> list[dict[str, Any]]:
+async def _find(query: ColumnElement[bool], strict: bool = False, description: bool = False) -> list[dict[str, Any]]:
     try:
-        return await store.find(query, description=False)
+        return await store.find(query, description=description)
     except Exception as e:
         if strict:
             raise
@@ -55,7 +57,8 @@ async def get_digest(days: int = 7, *, strict: bool = False) -> dict[str, Any]:
     gets the error instead, so a dead database is never read as an empty week."""
     now = datetime.utcnow()
     since, before = now - timedelta(days=days), now - timedelta(days=2 * days)
-    found_both = await _find(and_(J.found_at >= before, store.ne(J.user_status, "duplicate")), strict)
+    # With the texts: the technologies the market asks for are read from them (`demand`).
+    found_both = await _find(and_(J.found_at >= before, store.ne(J.user_status, "duplicate")), strict, True)
     found = [doc for doc in found_both if doc["found_at"] >= since]
     found_prev = [doc for doc in found_both if doc["found_at"] < since]
     decided = await _find(and_(J.status_updated_at >= before, store.in_(J.user_status, DECISIONS)), strict)
@@ -71,6 +74,7 @@ async def get_digest(days: int = 7, *, strict: bool = False) -> dict[str, Any]:
     this_week = [doc for doc in decided if doc["status_updated_at"] >= since]
     last_week = [doc for doc in decided if doc["status_updated_at"] < since]
     market = market_stats(found, found_prev)
+    market["demand"] = demand(found, found_prev)
     from app.modules.jobs.collect.urls import urls
 
     me = my_stats(this_week, last_week, window, pending, now, found, current_searches=set(urls))

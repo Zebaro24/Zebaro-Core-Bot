@@ -1,15 +1,21 @@
 import sys
 from datetime import datetime, timedelta
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 if "app.core.config" not in sys.modules:
     sys.modules["app.core.config"] = MagicMock(settings=MagicMock())
 
+from app.modules.jobs.report.market import demand as market_demand
 from app.modules.jobs.report.market import market_insights, market_stats, salary_value
 from app.modules.jobs.report.mine import my_insights, my_stats, search_label, week_results
-from app.modules.jobs.tg.formatters.stats import format_digest_plain, format_week_rich
+from app.modules.jobs.tg.formatters.stats import (
+    format_digest_plain,
+    format_market_plain,
+    format_market_rich,
+    format_week_rich,
+)
 
 NOW = datetime(2026, 10, 6, 12)
 
@@ -331,3 +337,95 @@ def test_the_skills_asked_and_missing_from_the_cv():
     text = format_week_rich({**_digest(), "market": market})
     assert "🧩 Просят, а в CV нет: Kafka 20% · Docker 13% · AWS 13% (из 30 присланных)" in text
     assert market_stats(found[:3], [])["missing_skills"] == []  # too few to say
+
+
+# --- the market in counts (03.12.2026) -------------------------------------------------------
+
+
+def _vacancy(title, description="", **fields):
+    return _doc(title=title, description=description, **{"moderation": "rejected_by_filter", **fields})
+
+
+def test_the_market_counts_who_is_looked_for_and_what_they_ask():
+    found = [
+        _vacancy("AI/ML Engineer", "Requirements:\nPython, LLM\nNice to have:\nKafka", required_years=3, english="B2",
+                 work_format="remote", moderation="sent"),
+        _vacancy("Full Stack Developer (Python/React)", "Python, TypeScript, React", required_years=2,
+                 english="B1", work_format="remote"),
+        _vacancy("Senior Java Developer", "Java, Kafka, AWS", required_years=6, english="C1", work_format="office"),
+        _vacancy("Data Engineer", "Python, Spark", required_years=4),
+        _vacancy("Office Manager", filter_reason="not a developer role"),  # not counted at all
+    ]  # fmt: skip
+
+    demand = market_demand(found, found[:2])
+
+    assert (demand["total"], demand["total_prev"], demand["fit"]) == (4, 2, 1)
+    assert demand["roles"] == {"AI / LLM": 1, "Fullstack": 1, "Backend": 1, "Data / ML": 1}
+    assert demand["years"] == {"≤1": 0, "2": 1, "3": 1, "4": 1, "5+": 1, "?": 0}
+    assert demand["english"] == {"≤B1": 1, "B2": 1, "C1+": 1, "?": 1}
+    tech = {item["name"]: (item["count"], item["in_cv"]) for item in demand["tech"]}
+    assert tech["Python"] == (3, True) and tech["TypeScript"] == (1, True)
+    assert tech["Kafka"] == (1, False)  # the Java vacancy needs it; the AI one only as a plus
+    assert tech["AWS"] == (1, False) and tech["Spark"] == (1, False)
+
+
+def test_the_market_message_is_tables_of_counts():
+    found = [_vacancy("Python Developer", "Python, Docker, AWS", required_years=3, english="B1")] * 3
+    found += [_vacancy("Fullstack <Dev>", "Python, React", required_years=5, english="B2", moderation="sent")]
+    digest = {**_digest(), "market": {**market_stats(found, []), "demand": market_demand(found, [])}}
+
+    rich, plain = format_market_rich(digest), format_market_plain(digest)
+
+    assert rich is not None and plain is not None
+    assert "<h3>🌍 Рынок · 29.09 — 06.10</h3>" in rich
+    assert "Вакансий разработчиков по твоим поискам: <b>4</b> (неделей раньше 0) · подходят тебе <b>1</b> (25%)" in rich
+    assert '<tr><td>Backend</td><td align="right"><b>3</b></td><td align="right">75%</td></tr>' in rich
+    assert "<th>3 · ты</th><th>5+</th>" in rich  # empty buckets are left out
+    assert (
+        '<tr><td>AWS</td><td align="right"><b>3</b></td><td align="right">75%</td><td align="center">❌</td></tr>'
+        in rich
+    )
+    assert "🧰 Требуют: Python 4 · Docker 3 · AWS 3 ❌" in plain
+    assert format_market_rich({**_digest(), "market": {"demand": market_demand([])}}) is None
+
+
+@pytest.mark.asyncio
+async def test_the_digest_goes_out_as_two_messages(mocker):
+    from app.modules.jobs.tg.notifications import digest as sender
+
+    found = [_vacancy("Python Developer", "Python", moderation="sent")]
+    payload = {**_digest(), "market": {**market_stats(found, []), "demand": market_demand(found, [])}}
+    mocker.patch.object(sender, "get_digest", AsyncMock(return_value=payload))
+    bot = MagicMock(send_rich_message=AsyncMock(), send_message=AsyncMock())
+
+    await sender.send_stats_digest(bot, 1)
+
+    sent = [call.kwargs["rich_message"].html for call in bot.send_rich_message.await_args_list]
+    assert len(sent) == 2 and "📅 Неделя" in sent[0] and "🌍 Рынок" in sent[1]
+
+
+@pytest.mark.parametrize(
+    "title,role",
+    [
+        ("Python Developer", "Backend"),
+        ("Python Developer (Full-time)", "Backend"),
+        ("Go Developer", "Backend"),
+        ("Node.js Developer", "Backend"),
+        ("Kotlin Backend Developer", "Backend"),
+        ("Python/React Developer", "Fullstack"),
+        ("Node.js / React Developer", "Fullstack"),
+        ("Full Stack Engineer", "Fullstack"),
+        ("AI/ML Engineer", "AI / LLM"),
+        ("ML Engineer", "Data / ML"),
+        ("Data Engineer", "Data / ML"),
+        ("DevOps Engineer", "DevOps / Cloud"),
+        ("iOS Developer", "Mobile"),
+        ("React Native Developer", "Mobile"),
+        ("JavaScript Developer", "Frontend"),
+        ("Software Engineer", "Другое"),
+    ],
+)
+def test_the_role_by_the_title(title, role):
+    from app.modules.jobs.report.market import _role
+
+    assert _role(title) == role

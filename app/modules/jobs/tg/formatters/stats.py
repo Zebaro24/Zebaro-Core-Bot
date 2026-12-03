@@ -1,6 +1,11 @@
-"""The weekly digest in Telegram (03.12.2026): one short message — what came of the applications
-this week, and what to do next week. Nothing else: the charts of the market and of his decisions
-that were here led to no action, and the daily message already says how the boards are doing.
+"""The weekly digest in Telegram (03.12.2026), two messages:
+
+* the week — what came of the applications, and what to do next week;
+* the market — plain counts in tables: who the developer vacancies of his searches look for,
+  with what experience, English, format and technologies (and whether his CV has them).
+
+The bar charts and the insights in words that were here led to no action; the daily message
+already says how the boards are doing.
 
 modules/jobs/report/digest.py computes everything (the Jobs API returns all of it); here the few
 lines are picked and worded. A "to do" line appears only when it has something to say.
@@ -56,6 +61,10 @@ def _period(digest: dict[str, Any]) -> str:
     return f"за {digest['period_days']} дней"
 
 
+def _before(digest: dict[str, Any]) -> str:
+    return "неделей раньше" if digest.get("period_days") == 7 else "периодом раньше"
+
+
 def _cv_name(key: str) -> str:
     resume = cv.get(key)
     return resume.short if resume else key
@@ -77,7 +86,7 @@ def _results(digest: dict[str, Any]) -> list[str]:
     me = digest["me"]
     week = me.get("week") or {}
     applied, before = me["decisions"]["applied"], me["prev"]["applied"]
-    lines = [f"✅ Откликов <b>{applied}</b>" + (f" · неделей раньше {before}" if before or applied else "")]
+    lines = [f"✅ Откликов <b>{applied}</b>" + (f" · {_before(digest)} {before}" if before or applied else "")]
     if answers := week.get("answers"):
         split = " · ".join(
             part
@@ -209,3 +218,114 @@ def format_digest_plain(digest: dict[str, Any]) -> str:
     if details:
         text += "\n<blockquote expandable>" + "\n".join(details) + "</blockquote>"
     return text
+
+
+# --- the market: counts in tables --------------------------------------------------------------
+
+_TABLE = "<table bordered striped compact>"
+_YEARS = {"≤1": "≤1", "2": "2", "3": "3 · ты", "4": "4", "5+": "5+", "?": "не указ."}
+_ENGLISH = {"≤B1": "до B1 · ты", "B2": "B2", "C1+": "C1+", "?": "не указ."}
+_FORMATS = {
+    "remote": "удалённо", "hybrid": "гибрид", "office_or_remote": "офис/удал.", "office": "офис", "?": "не указ.",
+}  # fmt: skip
+
+
+def _share(count: int, total: int) -> str:
+    return f"{count / total:.0%}" if total else "—"
+
+
+def _across(counts: dict[str, int], labels: dict[str, str], total: int) -> str:
+    """One row of buckets across: the label, the count, its share. Empty buckets are left out."""
+    cells = [(labels.get(key, key), count) for key, count in counts.items() if count]
+    heads = "".join(f"<th>{html.escape(label)}</th>" for label, _ in cells)
+    numbers = "".join(f'<td align="center"><b>{count}</b></td>' for _, count in cells)
+    shares = "".join(f'<td align="center">{_share(count, total)}</td>' for _, count in cells)
+    return f"{_TABLE}<tr>{heads}</tr><tr>{numbers}</tr><tr>{shares}</tr></table>"
+
+
+def _down(rows: list[tuple[str, int, str | None]], heads: tuple[str, ...], total: int) -> str:
+    """Rows down: the name, the count, its share — and a mark, when the rows have one."""
+    marked = any(mark is not None for _, _, mark in rows)
+    head = "".join(f"<th>{title}</th>" for title in (*heads[:2], "%", *heads[2:3])[: 4 if marked else 3])
+    body = "".join(
+        f'<tr><td>{html.escape(name)}</td><td align="right"><b>{count}</b></td>'
+        f'<td align="right">{_share(count, total)}</td>'
+        + (f'<td align="center">{mark}</td>' if marked else "")
+        + "</tr>"
+        for name, count, mark in rows
+    )
+    return f"{_TABLE}<tr>{head}</tr>{body}</table>"
+
+
+def _market_head(digest: dict[str, Any]) -> tuple[str, str]:
+    demand = digest["market"]["demand"]
+    total, prev = demand["total"], demand.get("total_prev")
+    trend = f" ({_before(digest)} {prev})" if prev is not None else ""
+    head = f"🌍 Рынок · {_period(digest)}"
+    line = (
+        f"Вакансий разработчиков по твоим поискам: <b>{total}</b>{trend} · "
+        f"подходят тебе <b>{demand['fit']}</b> ({_share(demand['fit'], total)})"
+    )
+    return head, line
+
+
+def _money(digest: dict[str, Any]) -> list[str]:
+    market, lines = digest["market"], []
+    if salary := market.get("salary"):
+        lines.append(
+            f"💰 Зарплата в твоей области: медиана <b>${salary['median']}</b>, "
+            f"половина ${salary['low']}–{salary['high']} (по {salary['n']} с вилкой)"
+        )
+    if applicants := market.get("applicants"):
+        lines.append(f"👥 Откликов на вакансию (Djinni): медиана {applicants['median']}, максимум {applicants['max']}")
+    return lines
+
+
+def format_market_rich(digest: dict[str, Any]) -> str | None:
+    """None when no vacancy was found: an empty table says nothing."""
+    demand = (digest.get("market") or {}).get("demand")
+    if not demand or not demand["total"]:
+        return None
+    total = demand["total"]
+    head, line = _market_head(digest)
+    roles: list[tuple[str, int, str | None]] = [(name, count, None) for name, count in demand["roles"].items()]
+    tech: list[tuple[str, int, str | None]] = [
+        (item["name"], item["count"], "✅" if item["in_cv"] else "❌") for item in demand["tech"]
+    ]
+    parts = [
+        f"<h3>{head}</h3><p>{line}</p>",
+        "<h4>👔 Кого ищут</h4>" + _down(roles, ("Роль", "Вакансий"), total),
+        "<h4>🎓 Опыт, лет</h4>" + _across(demand["years"], _YEARS, total),
+        "<h4>🗣 Английский</h4>" + _across(demand["english"], _ENGLISH, total),
+        "<h4>📍 Формат</h4>" + _across(demand["work_format"], _FORMATS, total),
+    ]
+    if tech:
+        parts.append("<h4>🧰 Требуют (не «будет плюсом»)</h4>" + _down(tech, ("Технология", "Вакансий", "В CV"), total))
+    if money := _money(digest):
+        parts.append(f"<p>{'<br>'.join(money)}</p>")
+    return "".join(parts)
+
+
+def _plain_counts(title: str, counts: dict[str, int], labels: dict[str, str], total: int) -> str:
+    cells = " · ".join(f"{html.escape(labels.get(k, k))} {n} ({_share(n, total)})" for k, n in counts.items() if n)
+    return f"{title}: {cells}"
+
+
+def format_market_plain(digest: dict[str, Any]) -> str | None:
+    demand = (digest.get("market") or {}).get("demand")
+    if not demand or not demand["total"]:
+        return None
+    total = demand["total"]
+    head, line = _market_head(digest)
+    tech = " · ".join(f"{html.escape(t['name'])} {t['count']}{'' if t['in_cv'] else ' ❌'}" for t in demand["tech"])
+    lines = [
+        f"<b>{head}</b>",
+        line,
+        _plain_counts("👔 Кого ищут", demand["roles"], {}, total),
+        _plain_counts("🎓 Опыт, лет", demand["years"], _YEARS, total),
+        _plain_counts("🗣 Английский", demand["english"], _ENGLISH, total),
+        _plain_counts("📍 Формат", demand["work_format"], _FORMATS, total),
+        *([f"🧰 Требуют: {tech}"] if tech else []),
+        *_money(digest),
+    ]
+    return "\n".join(lines)

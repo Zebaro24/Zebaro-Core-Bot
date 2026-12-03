@@ -382,7 +382,8 @@ not stay in the numbers.
 
 The numbers behind the bot's Friday message in Telegram (which since 03.12.2026 shows only the
 week's results and what to do: `me.week`, `me.outcomes`, `me.pending`, `me.dead_searches`,
-`me.filter_misses`, `market.missing_skills`, the `cv_gap` insight): the market and the owner's decisions over
+`me.filter_misses`, `market.missing_skills`, the `cv_gap` insight — and a second message of the
+market in counts, `market.demand`): the market and the owner's decisions over
 `days` days (1–180, 7 by default) with insights. Unlike the funnel, decisions here are counted **by
 the moment of decision** (the button press), and the market by vacancies of the owner's field
 (without a foreign stack and non-developer roles).
@@ -415,7 +416,14 @@ the moment of decision** (the button press), and the market by vacancies of the 
   included: a fall here is the market), `new_filters` (filter reasons that took nothing last
   period and at least 5 now: a rule the bot got, `{reason: count}`), `missing_skills` (what the
   surfaced vacancies require and the routed CV lacks — `cv_gaps`: up to 3 `{name, share}` with a
-  share of 10%+, empty under 5 surfaced).
+  share of 10%+, empty under 5 surfaced); `demand` — plain counts over every developer vacancy the
+  searches found (not only the field; without non-developer roles, military, education, muted
+  companies and other continents): `total` / `total_prev`, `fit` (surfaced to him), `roles`
+  (`{role: count}` by the title: AI / LLM, Fullstack — also both sides named, Data / ML,
+  DevOps / Cloud, Mobile, Frontend, Backend, Другое), `years` (`≤1`, `2`, `3`, `4`, `5+`, `?`), `english` (`≤B1`, `B2`, `C1+`, `?`),
+  `work_format` (`remote`, `hybrid`, `office_or_remote`, `office`, `?`), `tech` (up to 12
+  `{name, count, in_cv}`: vacancies whose text requires it — not only as a plus — and whether any
+  of the owner's CVs names it).
 - `me` — decisions: `decisions` / `prev`, `apply_rate` / `apply_rate_prev`, `funnel` (`found`,
   `surfaced`, `opened`, `applied`), `pending`, `by_platform`, `outcomes` (what came of the
   applications, by platform), `by_tier_rate`, `searches` (best and worst searches over 4 weeks),

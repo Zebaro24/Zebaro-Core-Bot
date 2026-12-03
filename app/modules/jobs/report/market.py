@@ -8,7 +8,10 @@ from collections import Counter
 from statistics import median
 from typing import Any
 
+from app.modules.jobs import extract
 from app.modules.jobs.extract import english_rank
+from app.modules.jobs.keywords import contains_any, found
+from app.modules.jobs.select import cv
 
 SURFACED = ("top", "sent", "review")
 # Not his field: these say nothing about what *his* market wants.
@@ -198,3 +201,85 @@ def market_insights(market: dict[str, Any]) -> list[dict[str, Any]]:
     if market["applicants"] and market["applicants"]["median"] >= 100:
         insights.append({"kind": "competition", "median": market["applicants"]["median"]})
     return insights[:MAX_INSIGHTS]
+
+
+# --- demand: what the developer vacancies of his searches ask for (03.12.2026) ------------------
+# The weekly analytics message: plain counts — who is looked for, with what experience, English,
+# format and technologies. Over every developer vacancy the searches found, not only his field:
+# "how many want Python, how many TypeScript" means nothing over a field cut to Python.
+
+# Not a developer vacancy, or not one he could take whatever his skills.
+_NOT_DEV = ("not a developer role", "military", "company", "muted company", "location")
+OTHER_ROLE = "Другое"
+_FULLSTACK = ("fullstack", "full stack", "full-stack", "фулстек", "фуллстек")  # not bare "full": "Full-time"
+_FRONTEND = ("frontend", "front-end", "front end", "react", "vue", "angular", "next.js", "javascript")
+_BACKEND = (*cv.BACKEND_TITLE, "java", "golang", "go", "php", ".net", "c#", "node.js", "nodejs", "ruby", "rust",
+            "scala", "kotlin")  # fmt: skip
+_DATA = ("data engineer", "data scientist", "data science", "ml", "machine learning", "computer vision", "nlp", "etl")
+_DEVOPS = ("devops", "sre", "infrastructure", "cloud engineer", "platform engineer", "mlops")
+_MOBILE = ("ios", "android", "flutter", "mobile", "react native")
+
+
+def _role(title: str | None) -> str:
+    """By the title. AI first ("AI/ML Engineer"); both sides named is full-stack ("Python/React
+    Developer"); mobile and frontend only with no backend word ("Kotlin Backend" is backend)."""
+    text = (title or "").lower()
+    backend = contains_any(text, _BACKEND)
+    if contains_any(text, cv.AI_TITLE):
+        return "AI / LLM"
+    if contains_any(text, _FULLSTACK) or (backend and contains_any(text, _FRONTEND)):
+        return "Fullstack"
+    if contains_any(text, _DATA):
+        return "Data / ML"
+    if contains_any(text, _DEVOPS):
+        return "DevOps / Cloud"
+    if not backend and contains_any(text, _MOBILE):
+        return "Mobile"
+    if not backend and contains_any(text, _FRONTEND):
+        return "Frontend"
+    return "Backend" if backend else OTHER_ROLE
+
+
+YEARS_DETAIL = ("≤1", "2", "3", "4", "5+", "?")
+OWNER_YEARS_DETAIL = "3"
+ENGLISH_BUCKETS = ("≤B1", "B2", "C1+", "?")
+FORMATS = ("remote", "hybrid", "office_or_remote", "office", "?")
+TECH: dict[str, tuple[str, ...]] = {**cv.SKILLS, **cv.GAPS}
+IN_CV = frozenset(skill for resume in cv.CVS.values() for skill in resume.skills)
+DEMAND_TECH = 12
+
+
+def _years_detail(years: int | None) -> str:
+    if years is None:
+        return "?"
+    return "≤1" if years <= 1 else "5+" if years >= 5 else str(years)
+
+
+def _required(doc: dict[str, Any]) -> list[str]:
+    """The technologies the vacancy asks for, not only as a plus — by its title and text."""
+    description = doc.get("description")
+    text = f"{(doc.get('title') or '').lower()}\n{(description or '').lower()}"
+    return [name for name in found(text, TECH) if not extract.only_as_plus(description, TECH[name])]
+
+
+def demand(found_docs: list[dict[str, Any]], found_prev: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Counts over the developer vacancies found; `found_docs` need their descriptions for `tech`."""
+    dev = [doc for doc in found_docs if doc.get("filter_reason") not in _NOT_DEV]
+    prev = [doc for doc in found_prev or [] if doc.get("filter_reason") not in _NOT_DEV]
+    roles = Counter(_role(doc.get("title")) for doc in dev)
+    years = Counter(_years_detail(doc.get("required_years")) for doc in dev)
+    english = Counter(_english_bucket(doc.get("english")) for doc in dev)
+    formats = Counter(doc.get("work_format") if doc.get("work_format") in FORMATS else "?" for doc in dev)
+    tech = Counter(name for doc in dev for name in _required(doc))
+    return {
+        "total": len(dev),
+        "total_prev": len(prev) if found_prev is not None else None,
+        "fit": sum(doc.get("moderation") in SURFACED for doc in dev),
+        "roles": dict(roles.most_common()),
+        "years": {bucket: years.get(bucket, 0) for bucket in YEARS_DETAIL},
+        "english": {bucket: english.get(bucket, 0) for bucket in ENGLISH_BUCKETS},
+        "work_format": {bucket: formats.get(bucket, 0) for bucket in FORMATS},
+        "tech": [
+            {"name": name, "count": count, "in_cv": name in IN_CV} for name, count in tech.most_common(DEMAND_TECH)
+        ],
+    }
