@@ -32,6 +32,7 @@ modules/
   spotify/        family plan: monobank client, sync, ledger (pure), schedule, report
   vpn/            wg-easy API client, addresses 10.0.0.x, profiles, traffic, installer/ (EXE)
   speedtest/      SpeedTestManager (speed.cloudflare.com over httpx)
+  watch/          the owner's watch: service (short dicts from the other cores: docker) + /watch/* routes
 ```
 
 - **GitHub**: one App webhook for every repo of the account, no hook per repo; the service never imports an
@@ -61,5 +62,5 @@ modules/
   start; `tests/modules/spotify` checks migrations match the models. Money in kopecks, time as Unix int —
   except the vacancies (`UtcDateTime`, naive UTC with milliseconds, as they came from MongoDB). Queries use
   what both engines do the same; `TEST_DATABASE_URL=postgresql+asyncpg://…` runs the tests on PostgreSQL.
-- **The Jobs API and `/site/contact` are contracts** (consumers: MCP, the site): a change starts in
-  `../docs/contracts.md` — this side first, then the consumer.
+- **The Jobs API, `/site/contact` and the Watch API are contracts** (consumers: MCP, the site, the
+  watch): a change starts in `../docs/contracts.md` — this side first, then the consumer.

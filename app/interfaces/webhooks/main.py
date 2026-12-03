@@ -12,6 +12,7 @@ from app.modules.jobs.api import public_router as jobs_public_router
 from app.modules.jobs.api import router as jobs_router
 from app.modules.notify.api import router as notify_router
 from app.modules.site_contact.api import router as site_router
+from app.modules.watch.api import router as watch_router
 
 logger = logging.getLogger("webhooks.main")
 
@@ -38,6 +39,8 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(site_router, prefix="/site", tags=["site"])
 # Claude's notifications from the owner's PC (docs/contracts/notify.md): public, Bearer only.
 app.include_router(notify_router, prefix="/notify", tags=["notify"])
+# The owner's watch, through Zepp on the phone (docs/contracts/watch-api.md): public, Bearer only.
+app.include_router(watch_router, prefix="/watch", tags=["watch"])
 
 
 @app.get("/health", tags=["health"])

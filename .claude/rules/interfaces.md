@@ -15,7 +15,7 @@ what belongs to no module.
 modules/<x>/tg/         formatters (HTML lives HERE, never in the module's core), keyboards, handlers,
                         callbacks, notifications — jobs/tg has formatters/, handlers/, notifications/ packages
 modules/<x>/api.py      FastAPI routes a consumer calls: jobs (/jobs/*, Jobs API), notify (/notify),
-                        site_contact (/site/contact)
+                        site_contact (/site/contact), watch (/watch/*)
 modules/<x>/webhook.py  incoming webhooks: github (/webhook/github), spotify (/webhook/monobank)
 interfaces/
   tg/main.py            the dispatcher: includes every router, registers the scheduler jobs
@@ -30,4 +30,4 @@ interfaces/
   (`DEBUG=True`) it is polling; behaviour that differs between the two is a bug.
 - **app.state**: `bot`/`dp` set via `webhooks/setup.py`; the GitHub service is found through `ServiceManager` (`modules/github/webhook.py` → `receive`).
 - **Discord toggle** requires a bot restart (`needs_restart = True`).
-- `modules/jobs/api.py`, `modules/site_contact/api.py` and `modules/notify/api.py` (the Claude harness) serve contracts others call — `../docs/contracts.md`.
+- `modules/jobs/api.py`, `modules/site_contact/api.py`, `modules/notify/api.py` (the Claude harness) and `modules/watch/api.py` (the watch) serve contracts others call — `../docs/contracts.md`.
