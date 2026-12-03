@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.30.0 — 2026-12-03
+
 - **The day's search figures count each card once**: "Уникальных карточек 200" instead of "Просмотрено
   863" — a card every hourly run sees was counted by each run. The head says how many runs there were
   ("📊 Поиск за 03.12 · 6 прогонов"); the total of views stays behind the fold. The day of the update
