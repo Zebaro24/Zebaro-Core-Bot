@@ -12,6 +12,13 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 ## Unreleased
 
 - **"🌍 Рынок" marks 2 years of experience as yours**, not 3.
+- **The Watch API for your Amazfit watch** (`/watch/*`, Bearer `WATCH_API_TOKEN`; contract
+  `docs/contracts/watch-api.md`). The watch app reaches the bot through Zepp on the phone:
+  - one short look for the watch's widget: containers running / all, failed CI runs;
+  - every container on the server, and a restart of one — never the bot's own, at most 30 restarts and
+    reruns together an hour;
+  - the newest push run of every repo, failures first, and a rerun of a run's failed jobs. GitHub is
+    asked at most once a minute; a rate limit shows as "unknown", never as all green.
 
 ## v0.30.0 — 2026-12-03
 
