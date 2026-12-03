@@ -23,7 +23,6 @@ _OUTSIDE_FIELD = (
 _REACH_REASONS = ("senior", "experience", "lead", "english", "office", "country")
 
 # The owner's own figures, for "where you stand" marks (06.10.2026).
-OWNER_YEARS_BUCKET = "3"
 OWNER_ENGLISH_BUCKET = "≤B1"
 MIN_SALARIES = 5
 MIN_FOR_SHARE = 5
@@ -241,7 +240,6 @@ def _role(title: str | None) -> str:
 
 
 YEARS_DETAIL = ("≤1", "2", "3", "4", "5+", "?")
-OWNER_YEARS_DETAIL = "3"
 ENGLISH_BUCKETS = ("≤B1", "B2", "C1+", "?")
 FORMATS = ("remote", "hybrid", "office_or_remote", "office", "?")
 TECH: dict[str, tuple[str, ...]] = {**cv.SKILLS, **cv.GAPS}

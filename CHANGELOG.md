@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **"🌍 Рынок" marks 2 years of experience as yours**, not 3.
+
 ## v0.30.0 — 2026-12-03
 
 - **The day's search figures count each card once**: "Уникальных карточек 200" instead of "Просмотрено

@@ -380,7 +380,8 @@ def test_the_market_message_is_tables_of_counts():
     assert "<h3>🌍 Рынок · 29.09 — 06.10</h3>" in rich
     assert "Вакансий разработчиков по твоим поискам: <b>4</b> (неделей раньше 0) · подходят тебе <b>1</b> (25%)" in rich
     assert '<tr><td>Backend</td><td align="right"><b>3</b></td><td align="right">75%</td></tr>' in rich
-    assert "<th>3 · ты</th><th>5+</th>" in rich  # empty buckets are left out
+    assert "<th>3</th><th>5+</th>" in rich  # empty buckets are left out
+    assert "2 · ты" not in rich  # no vacancy asked for 2: the bucket is left out with its mark
     assert (
         '<tr><td>AWS</td><td align="right"><b>3</b></td><td align="right">75%</td><td align="center">❌</td></tr>'
         in rich

@@ -223,7 +223,9 @@ def format_digest_plain(digest: dict[str, Any]) -> str:
 # --- the market: counts in tables --------------------------------------------------------------
 
 _TABLE = "<table bordered striped compact>"
-_YEARS = {"≤1": "≤1", "2": "2", "3": "3 · ты", "4": "4", "5+": "5+", "?": "не указ."}
+# The owner's commercial experience is 2 years (03.12.2026); the filter still lets 3 through
+# (rules.MAX_YEARS) — what he applies to, not what he has.
+_YEARS = {"≤1": "≤1", "2": "2 · ты", "3": "3", "4": "4", "5+": "5+", "?": "не указ."}
 _ENGLISH = {"≤B1": "до B1 · ты", "B2": "B2", "C1+": "C1+", "?": "не указ."}
 _FORMATS = {
     "remote": "удалённо", "hybrid": "гибрид", "office_or_remote": "офис/удал.", "office": "офис", "?": "не указ.",
