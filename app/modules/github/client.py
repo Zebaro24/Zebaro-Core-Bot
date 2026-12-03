@@ -23,10 +23,7 @@ TOKEN_MARGIN = 300
 
 
 class GithubApiError(Exception):
-    def __init__(self, message: str, status: int = 0) -> None:
-        super().__init__(message)
-        # GitHub's HTTP status; 0 — no answer, or a failure before any request.
-        self.status = status
+    pass
 
 
 @dataclass(frozen=True)
@@ -78,7 +75,7 @@ class GithubApp:
         except httpx.HTTPError as e:
             raise GithubApiError(f"{method} {path}: {type(e).__name__}") from None
         if response.status_code >= 400:
-            raise GithubApiError(f"{method} {path}: {response.status_code}", response.status_code)
+            raise GithubApiError(f"{method} {path}: {response.status_code}")
         return response
 
     async def _app_request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
@@ -135,16 +132,6 @@ class GithubApp:
                     return f"{job.get('name', '')} · {step.get('name', '')}"
             return str(job.get("name") or "") or None
         return None
-
-    async def latest_run(self, repo: str) -> dict[str, Any] | None:
-        """The repo's newest workflow run started by a push (a branch or a tag); None — no such runs.
-
-        `event=push` leaves out pull requests, schedules and manual runs: what is left is the CI of
-        what was pushed, the thing the owner watches.
-        """
-        params = {"per_page": 1, "event": "push"}
-        runs = (await self._request("GET", f"/repos/{repo}/actions/runs", params=params)).json().get("workflow_runs")
-        return runs[0] if runs else None
 
     async def rerun_failed(self, repo: str, run_id: int) -> None:
         await self._request("POST", f"/repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs")

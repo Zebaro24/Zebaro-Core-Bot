@@ -18,84 +18,62 @@ mirror of this file in `docs/contracts/watch-api.md`.
 the watch keeps the token in its settings in Zepp. No token, a wrong one, or an unset
 `WATCH_API_TOKEN` on the bot → `401 {"detail": "…"}`, before the body is read.
 
-**Compatibility:** changes only add — fields, routes, modules. The watch ignores fields it does not
-know; a new module is a new `/watch/<module>` route and a new key in `glance`.
+**Compatibility:** while the watch app is the only consumer and ships with the bot, a change may
+reshape a route; the mirror and the watch move in the same session. Unknown fields are ignored.
 
 Errors are FastAPI's `{"detail": "…"}`; a body that does not validate is `422`.
 
+The server is read as the bot's Docker screen in Telegram reads it (`app/modules/docker`): the same
+projects (compose project in title case, or a container's own name without one), the same order and
+the same figures. RAM is in MB, CPU in percent of one core, uptime in seconds (`0` — not running).
+
 ## `GET /watch/glance` — one look
 
-What the widget and the card show, in one answer. A source that fails is `null`, never an error.
+What the widget and the card show. Fast: no per-container stats. A source that fails is `null`.
 
 ```json
-{"at": 1796320000, "server": {"up": 11, "total": 12},
- "github": {"failed": 1, "running": 0, "total": 9}}
+{"at": 1796320000, "server": {"up": 32, "total": 33, "problems": ["Neko"]}}
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `at` | int | Unix seconds when the bot built it |
-| `server` | object \| null | containers running / all; `null` — Docker unreachable |
-| `github` | object \| null | the counts of `/watch/github`; `null` — the GitHub service is off or unreachable. Glance waits for GitHub at most 3 s, then gives the last counts (or `null`) |
+| `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose); `null` — Docker unreachable |
 
-## `GET /watch/server` — containers
+## `GET /watch/server` — projects
 
 ```json
-{"up": 11, "total": 12, "containers": [
-  {"name": "zebaro-core-bot", "project": "Zebaro-Core", "running": true}]}
+{"up": 32, "total": 33, "ram": {"used": 3120, "total": 7940}, "cpu": 12.4, "problems": ["Neko"],
+ "projects": [{"name": "Zebaro-Core", "up": 4, "total": 4, "ram": 412, "cpu": 1.2}]}
 ```
 
-Every container on the server, sorted by `project`, then `name`. `project` is the compose project
-(title case), or the container's own name when it has none. `503` — Docker unreachable.
+Projects in the bot's order: working ones first, the heaviest on top, a project with nothing running
+last. Reads every container's stats: about two seconds. `503` — Docker unreachable.
 
-## `POST /watch/server/restart` — restart one
+## `GET /watch/server/projects/{name}` — one project
+
+```json
+{"name": "Zebaro-Core", "up": 4, "total": 4, "ram": 412, "cpu": 1.2, "containers": [
+  {"name": "zebaro-core-bot", "running": true, "ram": 180, "cpu": 0.5, "uptime": 3600, "self": true}]}
+```
+
+`name` as `/watch/server` gives it. Containers running first, then by name. `self` — the bot's own
+container: the watch offers no restart for it. `404` — no such project; `503` — Docker unreachable.
+
+## `POST /watch/server/restart` — restart one container
 
 ```json
 {"name": "zebaro-core-mcp"}
 ```
 
-`name`: 1–128 characters of Docker's name pattern `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`, a container name
-from `/watch/server`.
+`name`: 1–128 characters of Docker's name pattern `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`.
 
 | Status | When |
 | --- | --- |
-| `200 {"name": "zebaro-core-mcp", "running": true}` | restarted (waits up to 10 s for it to stop) |
+| `200 {"name": "zebaro-core-mcp", "running": true, "uptime": 2}` | restarted (waits up to 10 s for it to stop) |
 | `401` | token |
 | `404` | no such container |
 | `409` | the bot's own container — it would cut its own answer off |
 | `422` | the body does not validate |
-| `429` | more than 30 restarts and reruns together in an hour |
+| `429` | more than 30 restarts in an hour |
 | `503` | Docker refused or is unreachable |
-
-## `GET /watch/github` — CI of every repo
-
-```json
-{"failed": 1, "running": 0, "total": 9, "repos": [
-  {"name": "Zebaro-Core-Site", "state": "failure", "run": 1234567890, "at": 1796299200}]}
-```
-
-The newest workflow run started by a push (a branch or a tag — not pull requests, schedules or manual
-runs) of every repo of the owner's account; archived repos and repos without such runs are left out,
-at most 40 repos. `name` is the repo without the
-owner. `state`: `failure` (also timed out, failed to start), `running` (not completed yet), `success`,
-`other` (cancelled, skipped…). Sorted: `failure`, then `running`, then the newest `at` (Unix seconds of
-the run's last update). The bot asks GitHub at most once a minute; a rerun makes the next answer
-fresh. `503` — the GitHub service is off, or GitHub did not answer for some repo (a rate limit is
-never shown as "all green").
-
-## `POST /watch/github/rerun` — rerun the failed jobs
-
-```json
-{"name": "Zebaro-Core-Site", "run": 1234567890}
-```
-
-`name`: 1–100 characters of `^[a-zA-Z0-9_.-]+$`, not only dots, a repo of the owner's account; `run`: the run id from
-`/watch/github`, above 0.
-
-| Status | When |
-| --- | --- |
-| `200 {"ok": true}` | GitHub took the rerun; the run shows `running` once it starts |
-| `401` | token |
-| `422` | the body does not validate |
-| `429` | more than 30 restarts and reruns together in an hour |
-| `503` | the GitHub service is off, or GitHub refused (nothing failed in that run, a wrong id) |

@@ -11,6 +11,11 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The watch shows the server as the bot's Docker screen does**: projects in the same order with RAM
+  and CPU, a project's containers with uptime, the server's RAM and CPU, and the projects with part of
+  their containers down. The CI list and its rerun are gone from the Watch API — a failed run already
+  reaches the watch as the bot's Telegram notification.
+
 ## v0.31.0 — 2026-12-03
 
 - **"🌍 Рынок" marks 2 years of experience as yours**, not 3.
