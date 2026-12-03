@@ -11,6 +11,24 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The day's search figures count each card once**: "Уникальных карточек 200" instead of "Просмотрено
+  863" — a card every hourly run sees was counted by each run. The head says how many runs there were
+  ("📊 Поиск за 03.12 · 6 прогонов"); the total of views stays behind the fold. The day of the update
+  still shows the old sum.
+- **The Friday digest is two short messages instead of two long ones of charts.**
+  - "📅 Неделя": applications sent, the answers that came this week (late answers to older
+    applications included, closures for silence apart as 🔇, an offer as 🎉), the last four weeks in
+    one line with how long answers usually take — and "✋ Сделать": interviews going on, applications a
+    week without an answer to remind of, undecided 🔥, searches with no application in four weeks, the
+    filter's misses, the CV to rework; "✅ Делать ничего не нужно" when there is nothing. Skills the sent
+    vacancies require and the CV lacks, and the per-board, per-CV and per-search figures behind the fold.
+  - "🌍 Рынок": tables of counts over every developer vacancy the searches found — who is looked for
+    (AI / LLM, Fullstack, Backend, …), experience in years (3 marked as yours), English, format, the
+    twelve technologies most required (not "nice to have") with ✅/❌ for whether your CV names them,
+    salary and how many apply.
+- **Djinni vacancies have their company again** — Djinni changed its card on 24.11 and every vacancy
+  since came without one (no "📌 компания знакома", no 🔕 for them). Those already stored stay without it.
+
 ## v0.29.2 — 2026-11-30
 
 - **Nothing changes in the chat**: every command, button and message works as before. Inside, the bot is
