@@ -24,7 +24,9 @@ class DjinniListeners(BaseListeners):
 
     job_id = "pass"
     title = "h2.job-item__position"
-    company = "span.text-gray-800"
+    # The name under the title (24.11.2026: it was span.text-gray-800 before, and every Djinni
+    # vacancy since came without a company — no "📌 known company", no 🔕).
+    company = "header span.fs-5.text-secondary.fw-medium"
     # The list already carries the whole description, hidden: .js-truncated-text is the first
     # ~500 characters, .js-original-text is all of it — no need to open the vacancy page.
     description = ".js-original-text"

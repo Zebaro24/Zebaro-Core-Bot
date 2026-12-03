@@ -13,13 +13,14 @@ from app.modules.jobs.collect.listeners.robota_ua import RobotaUAListeners
 from app.modules.jobs.collect.listeners.work_ua import WorkUAListeners
 from app.modules.jobs.collect.parser import JobParser
 
-# A Djinni card as the list renders it (06.10.2026), the description left out.
+# A Djinni card as the list renders it (06.10.2026; the company's span as of 03.12.2026), the
+# description left out.
 DJINNI_CARD = """
 <div class="job-item" id="job-item-764691">
   <a class="job_item__header-link" href="/jobs/764691-junior-python-software-engineer/">
     <header>
       <h2 class="job-item__position">Junior Python Software Engineer</h2>
-      <span class="small text-gray-800">Keymakr</span>
+      <span class="fs-5 text-secondary fw-medium">Keymakr</span>
       <strong class="text-success"><span>до&nbsp;$700</span></strong>
     </header>
   </a>
@@ -77,6 +78,7 @@ def test_djinni_card_fields_reach_the_job():
     [job] = JobParser._parse_list(DjinniListeners(), soup, "https://djinni.co/jobs/keyword-python/")
 
     assert job.english == "B2" and job.countries == "Країни Європи та Україна"
+    assert job.company == "Keymakr"
     assert job.search_url == "https://djinni.co/jobs/keyword-python/"
 
 
