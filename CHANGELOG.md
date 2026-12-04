@@ -11,6 +11,15 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The watch no longer calls a sleeping Minecraft server a problem**: a container Docker never
+  restarts on its own (`restart: "no"`, the servers the Minecraft manager bot starts) is "asleep" when
+  stopped, and its project is listed apart from the ones that are really down.
+- **A container's own screen on the watch**: its RAM as a share of the server's, CPU, uptime,
+  restarts, ports and image — and stop and start next to restart (the bot still never stops itself).
+- **The job search on the watch**: today's figures as the 👀 message heads them (cards scanned, new,
+  sent, whether every board answered), how many vacancies wait for a decision, and the funnel of the
+  last 7 or 30 days or all time. The watch's summary carries the waiting count for its widget.
+
 ## v0.32.1 — 2026-12-04
 
 - **MongoDB is gone for good**: its container left the stack, and the one-off move script with it.
