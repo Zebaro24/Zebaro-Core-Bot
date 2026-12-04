@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.33.0 — 2026-12-04
+
 - **The watch no longer calls a sleeping Minecraft server a problem**: a container Docker never
   restarts on its own (`restart: "no"`, the servers the Minecraft manager bot starts) is "asleep" when
   stopped, and its project is listed apart from the ones that are really down.
