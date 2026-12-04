@@ -68,9 +68,21 @@ def _is_self(container: DockerContainer) -> bool:
 
 
 def _problems(manager: DockerManager) -> list[str]:
-    """Projects with part of their containers down. All of them down is a project stopped on purpose."""
+    """Projects with part of their containers down. All of them down is a project stopped on purpose;
+    an on-demand container at rest (restart policy "no": a Minecraft server) is not down."""
     # By name, not sorted_projects(): that sorts by memory, which reads every container's stats.
-    return sorted(name for name, p in manager.project_dict.items() if 0 < p.running_count() < len(p.containers))
+    return sorted(
+        name for name, p in manager.project_dict.items() if p.running_count() and any(c.is_down() for c in p.containers)
+    )
+
+
+def _asleep(manager: DockerManager) -> list[str]:
+    """Projects with an on-demand container at rest: told apart from a problem, by name."""
+    return sorted(
+        name
+        for name, p in manager.project_dict.items()
+        if any(not c.is_running() and c.is_on_demand() for c in p.containers)
+    )
 
 
 @_serialized
@@ -113,6 +125,7 @@ def server() -> dict[str, Any]:
         "ram": {"used": int(manager.get_memory_used() // MB), "total": int(manager.get_memory_total() // MB)},
         "cpu": round(manager.get_cpu_used(), 1),
         "problems": _problems(manager),
+        "asleep": _asleep(manager),
         "projects": [_project(p) for _, p in manager.sorted_projects()],
     }
 
@@ -133,6 +146,7 @@ def project(name: str) -> dict[str, Any]:
                 "ram": int(c.get_memory_usage() // MB),
                 "cpu": round(c.get_cpu_usage(), 1),
                 "uptime": c.get_uptime(),
+                "on_demand": c.is_on_demand(),
                 "self": _is_self(c),
             }
             for c in found.sorted_containers()

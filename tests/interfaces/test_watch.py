@@ -28,7 +28,7 @@ def _stats(ram_mb):
     }
 
 
-def _container(name, project, running=True, ram_mb=100, cid="abcdef1234567890"):
+def _container(name, project, running=True, ram_mb=100, cid="abcdef1234567890", restart="unless-stopped"):
     labels = {"com.docker.compose.project": project} if project else {}
     container = MagicMock(id=cid, status="running" if running else "exited")
     container.name = name
@@ -37,6 +37,7 @@ def _container(name, project, running=True, ram_mb=100, cid="abcdef1234567890"):
         "State": {"StartedAt": "2026-12-03T10:00:00Z"},
         "RestartCount": 0,
         "NetworkSettings": {"Ports": {}},
+        "HostConfig": {"RestartPolicy": {"Name": restart}},
     }
     container.stats.return_value = _stats(ram_mb)
     return container
@@ -51,6 +52,9 @@ def docker_client(mocker):
         _container("neko-api", "neko", ram_mb=50),
         _container("neko-bot", "neko", running=False),
         _container("mc-survival", "minecraft", running=False),
+        # The mc-manager bot starts its server on demand: stopped is its rest, not a problem.
+        _container("mc-manager-bot", "starter-minecraft", ram_mb=40),
+        _container("mc-stoneblock4", "starter-minecraft", running=False, restart="no"),
     ]
     client.info.return_value = {"MemTotal": 8 * 1024 * MB}
     mocker.patch("app.modules.docker.manager.docker.from_env", return_value=client)
@@ -107,7 +111,7 @@ async def test_an_unset_token_refuses_even_an_empty_bearer(call, mocker):
 async def test_glance_counts_containers_and_names_half_down_projects(call, docker_client):
     body = (await call("GET", "/watch/glance")).json()
 
-    assert body["server"] == {"up": 3, "total": 5, "problems": ["Neko"]}
+    assert body["server"] == {"up": 4, "total": 7, "problems": ["Neko"]}
     assert isinstance(body["at"], int)
     # No stats in a glance: they take seconds per container.
     assert not any(c.stats.called for c in docker_client.containers.list.return_value)
@@ -117,12 +121,14 @@ async def test_glance_counts_containers_and_names_half_down_projects(call, docke
 async def test_server_lists_projects_as_the_bots_docker_screen(call):
     body = (await call("GET", "/watch/server")).json()
 
-    assert (body["up"], body["total"], body["problems"]) == (3, 5, ["Neko"])
+    assert (body["up"], body["total"], body["problems"]) == (4, 7, ["Neko"])
+    assert body["asleep"] == ["Starter-Minecraft"]
     assert body["ram"]["total"] == 8192
     # Working projects first, the heaviest on top; a project with nothing running last.
     assert [(p["name"], p["up"], p["total"], p["ram"]) for p in body["projects"]] == [
         ("Zebaro-Core", 2, 2, 500),
         ("Neko", 1, 2, 150),
+        ("Starter-Minecraft", 1, 2, 140),
         ("Minecraft", 0, 1, 100),
     ]
     assert body["projects"][0]["cpu"] == 40.0
@@ -142,6 +148,13 @@ async def test_a_project_lists_its_containers_running_first_and_marks_the_bot(ca
     neko = (await call("GET", "/watch/server/projects/Neko")).json()
     assert [(c["name"], c["running"]) for c in neko["containers"]] == [("neko-api", True), ("neko-bot", False)]
     assert neko["containers"][1]["uptime"] == 0
+    assert not neko["containers"][1]["on_demand"]
+
+    mc = (await call("GET", "/watch/server/projects/Starter-Minecraft")).json()
+    assert [(c["name"], c["running"], c["on_demand"]) for c in mc["containers"]] == [
+        ("mc-manager-bot", True, False),
+        ("mc-stoneblock4", False, True),
+    ]
 
 
 @pytest.mark.asyncio
@@ -160,8 +173,8 @@ async def test_the_list_and_the_glance_at_once_do_not_race(call, docker_client):
     server, glance = await asyncio.gather(call("GET", "/watch/server"), call("GET", "/watch/glance"))
 
     assert server.status_code == 200 and glance.status_code == 200
-    assert sum(p["total"] for p in server.json()["projects"]) == 5
-    assert glance.json()["server"]["total"] == 5
+    assert sum(p["total"] for p in server.json()["projects"]) == 7
+    assert glance.json()["server"]["total"] == 7
 
 
 @pytest.mark.asyncio

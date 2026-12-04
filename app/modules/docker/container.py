@@ -96,6 +96,16 @@ class DockerContainer:
     def is_running(self) -> bool:
         return bool(self.container.status == "running")
 
+    def is_on_demand(self) -> bool:
+        """Started by hand or by another bot, never by Docker: restart policy "no" (compose
+        `restart: "no"`, e.g. the Minecraft servers the mc-manager bot starts). Stopped is its rest."""
+        policy = (self.container.attrs.get("HostConfig") or {}).get("RestartPolicy")
+        return policy is not None and (policy.get("Name") or "no") == "no"
+
+    def is_down(self) -> bool:
+        """Stopped while it should run: not running, and not an on-demand container at rest."""
+        return not self.is_running() and not self.is_on_demand()
+
     def get_log(self, tail: int) -> str:
         return str(self.container.logs(tail=tail).decode(errors="replace"))
 

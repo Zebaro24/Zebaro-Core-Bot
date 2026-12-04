@@ -38,26 +38,33 @@ What the widget and the card show. Fast: no per-container stats. A source that f
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `at` | int | Unix seconds when the bot built it |
-| `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose); `null` — Docker unreachable |
+| `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose; an on-demand container at rest is not down, see below); `null` — Docker unreachable |
+
+**On demand:** a container with restart policy `no` (compose `restart: "no"`) is started by hand or
+by another bot — the Minecraft servers the mc-manager bot starts. Stopped is its rest: it never makes
+its project a problem.
 
 ## `GET /watch/server` — projects
 
 ```json
 {"up": 32, "total": 33, "ram": {"used": 3120, "total": 7940}, "cpu": 12.4, "problems": ["Neko"],
- "projects": [{"name": "Zebaro-Core", "up": 4, "total": 4, "ram": 412, "cpu": 1.2}]}
+ "asleep": ["Starter-Minecraft"], "projects": [{"name": "Zebaro-Core", "up": 4, "total": 4, "ram": 412, "cpu": 1.2}]}
 ```
 
 Projects in the bot's order: working ones first, the heaviest on top, a project with nothing running
-last. Reads every container's stats: about two seconds. `503` — Docker unreachable.
+last. `asleep` — projects with an on-demand container at rest, by name. Reads every container's
+stats: about two seconds. `503` — Docker unreachable.
 
 ## `GET /watch/server/projects/{name}` — one project
 
 ```json
 {"name": "Zebaro-Core", "up": 4, "total": 4, "ram": 412, "cpu": 1.2, "containers": [
-  {"name": "zebaro-core-bot", "running": true, "ram": 180, "cpu": 0.5, "uptime": 3600, "self": true}]}
+  {"name": "zebaro-core-bot", "running": true, "ram": 180, "cpu": 0.5, "uptime": 3600, "on_demand": false,
+   "self": true}]}
 ```
 
-`name` as `/watch/server` gives it. Containers running first, then by name. `self` — the bot's own
+`name` as `/watch/server` gives it. Containers running first, then by name. `on_demand` — restart
+policy `no`: stopped is its rest, not a failure. `self` — the bot's own
 container: the watch offers no restart for it. `404` — no such project; `503` — Docker unreachable.
 
 ## `POST /watch/server/restart` — restart one container
