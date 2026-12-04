@@ -95,12 +95,15 @@ whether a newer parent releases it (aiogram 3.31 released `aiohttp`).
 
 Roll forward, never back by re-tagging: re-pushing an old `v*` tag deploys **old** code (if history
 must be rewritten, the owner disables CD first: `gh workflow disable CD`). Tags before the deploy
-standard (≤ v0.24.0) ran the old layout in `/srv/zebaro-core`: never redeploy them.
+standard (≤ v0.24.0) ran the old layout in `/srv/zebaro-core`: never redeploy them. Tags before v0.28.0 ran on MongoDB, removed with its data
+on 2026-12-04: never redeploy them either.
 
 **The move to the deploy standard — done 2026-11-25 with v0.24.1.** The old project `zebaro-core` in
 `/srv/zebaro-core` was taken down by name, `mongo_db/`, `state/` and `vpn/` were renamed into
 `/srv/zebaro-core/data/`, and the first deploy came up with every number as before (2882 jobs, the same
-VPN keys). Backups of that moment: `~zebaro/zebaro-core-20261125-1903.{mongo.gz,tgz}` on the server.
+VPN keys). Its backups went with MongoDB on 2026-12-04; the last MongoDB dump and the platform's
+backup of that day are `~zebaro/zebaro-core-20261204-1310-{mongo-last.mongo.gz,platform.pg.sql.gz,platform.data.tgz}`
+on the server, copied to the owner's PC.
 For a move like it: **stop** the old containers (`docker stop`), never `down` — a stopped stack comes
 back with `docker start`, a removed one only through CD, the one place that has the secrets.
 
