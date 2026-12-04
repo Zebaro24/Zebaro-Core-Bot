@@ -11,6 +11,12 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The lights and the climate sensor on the watch**: the bulbs, strips and temperature/humidity
+  sensors of the linked Smart Life account, read through the Tuya cloud — on/off, brightness and
+  colour per light, and "all" for every light at once. Nothing is listed by hand: a new bulb shows up by
+  itself. Needs `TUYA_CLIENT_ID` and `TUYA_SECRET` (a Tuya cloud project linked to Smart Life); without
+  them the watch says the lights are not set up.
+
 ## v0.33.0 — 2026-12-04
 
 - **The watch no longer calls a sleeping Minecraft server a problem**: a container Docker never
