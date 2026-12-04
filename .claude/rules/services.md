@@ -32,8 +32,11 @@ modules/
   spotify/        family plan: monobank client, sync, ledger (pure), schedule, report
   vpn/            wg-easy API client, addresses 10.0.0.x, profiles, traffic, installer/ (EXE)
   speedtest/      SpeedTestManager (speed.cloudflare.com over httpx)
+  tuya/           the owner's Smart Life devices through the Tuya cloud: client (signed OpenAPI, token),
+                  lights (devices of the linked account, each one's codes from its specification; "all")
   watch/          the owner's watch: service (short dicts over docker's DockerManager, as the Telegram
-                  Docker screen) + /watch/* routes
+                  Docker screen), jobs (the day and the funnel, over jobs' runs and report) + /watch/*
+                  routes (lights through tuya/)
 ```
 
 - **GitHub**: one App webhook for every repo of the account, no hook per repo; the service never imports an

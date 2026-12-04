@@ -343,3 +343,35 @@ async def test_the_job_routes_say_503_when_the_database_is_down(call, mocker):
     # The glance stays up: its job part is null.
     glance = await call("GET", "/watch/glance")
     assert glance.status_code == 200 and glance.json()["jobs"] is None
+
+
+# --- lights ------------------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_lights_without_tuya_keys_are_503(call, mocker):
+    mocker.patch.object(route, "settings", MagicMock(watch_api_token=TOKEN, tuya_client_id="", tuya_secret=""))
+    assert (await call("GET", "/watch/lights")).status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_lights_pass_the_change_on_and_refuse_a_bad_one(call, mocker):
+    from unittest.mock import AsyncMock
+
+    from app.modules.tuya.client import TuyaError
+
+    fake = MagicMock()
+    fake.read = AsyncMock(return_value={"sensors": [], "lights": []})
+    fake.set = AsyncMock(return_value={"sensors": [], "lights": []})
+    mocker.patch.object(route.tuya, "lights", return_value=fake)
+
+    assert (await call("GET", "/watch/lights")).json() == {"sensors": [], "lights": []}
+    ok = await call("POST", "/watch/lights/b1", content=b'{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}}')
+    assert ok.status_code == 200
+    fake.set.assert_awaited_once_with("b1", on=True, bright=40, colour={"h": 120, "s": 50}, white=False)
+
+    assert (await call("POST", "/watch/lights/b1", content=b'{"bright": 0}')).status_code == 422
+    fake.set.side_effect = route.tuya.UnknownLight("x")
+    assert (await call("POST", "/watch/lights/x", content=b'{"on": true}')).status_code == 404
+    fake.read.side_effect = TuyaError(28841101, "No permissions")
+    assert (await call("GET", "/watch/lights")).status_code == 502

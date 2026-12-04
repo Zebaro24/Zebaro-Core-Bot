@@ -125,3 +125,37 @@ database unreachable.
 `days` 0–3650, `0` — all time; vacancies found in the period, as the Jobs API's `/jobs/funnel`:
 `applied`…`offer` — how many reached the stage; `reply_rate` — replied / applied, `null` with none
 applied. `503` — the database unreachable.
+
+## `GET /watch/lights` — the lights and the climate sensors
+
+The owner's Smart Life devices through the Tuya cloud (`app/modules/tuya`): whatever the linked
+account has, nothing listed by hand. A read is kept 15 s (Tuya's Trial plan counts calls).
+
+```json
+{"sensors": [{"id": "bf31…", "name": "Датчик", "online": true, "temp": 22.4, "humidity": 48.0, "battery": 80}],
+ "lights": [{"id": "all", "name": "all", "kind": "all", "online": true, "on": true, "bright": null, "colour": null, "can_colour": true},
+            {"id": "bf12…", "name": "Лента", "kind": "strip", "online": true, "on": true, "bright": 50,
+             "colour": {"h": 240, "s": 100}, "can_colour": true}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `sensors[]` | temperature/humidity sensors (Tuya category `wsdcg`): `temp` °C, `humidity` %, `battery` % — each `null` when the device does not report it; a sleeping battery sensor reports its last values |
+| `lights[]` | `all` first when there are two or more lights — every light at once, made by the bot (`on`: any is on); then bulbs (`kind` `bulb`) and strips (`strip`) by name |
+| `bright` | 0–100, each device's own range mapped (in colour mode: the colour's brightness); `null` — unknown |
+| `colour` | `{h 0–360, s 0–100}` in colour mode, `null` in white; `can_colour` — the device takes a colour |
+
+`503` — the Tuya keys are not set on the bot; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
+refused or is unreachable (a quota, a lapsed Trial, the account not linked).
+
+## `POST /watch/lights/{id}` — switch one light, or `all`
+
+```json
+{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}, "white": false}
+```
+
+Any field left out stays as it is: `on`; `bright` 1–100; `colour` switches to colour mode with that
+hue and saturation (its brightness kept unless `bright` is given); `white: true` back to white. The
+answer is `GET /watch/lights`, read again after the change. `404` — no such light (a sensor is not a
+light); `422` — the body does not validate; `429` — more than 300 changes in an hour; `502` / `503` as
+above.

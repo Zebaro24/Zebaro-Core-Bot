@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # The owner's watch (/watch/*, docs/contracts/watch-api.md); empty = refused.
     watch_api_token: str = ""
 
+    # Tuya cloud project linked to the owner's Smart Life account (iot.tuya.com → Cloud → project →
+    # Access ID / Secret; its data center's URL). Empty — /watch/lights answers 503.
+    tuya_client_id: str = ""
+    tuya_secret: str = ""
+    tuya_base_url: str = "https://openapi.tuyaeu.com"
+
     # wg-easy (the VPN server) API: host network, web UI bound to the Docker bridge.
     wg_easy_url: str = "http://host.docker.internal:51821"
     wg_easy_username: str = "zebaro"

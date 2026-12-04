@@ -167,6 +167,8 @@ See `scripts/README.md` for the release and production helpers.
 | `SITE_CONTACT_TOKEN` | no | empty (endpoint refuses) | Shared with zebaro.dev (`CONTACT_TOKEN` there) for `/site/contact` |
 | `NOTIFY_API_TOKEN` | no | empty (endpoint refuses) | Bearer token for `/notify` — Claude's notifications from the owner's PC (`docs/contracts/notify.md`) |
 | `WATCH_API_TOKEN` | no | empty (endpoints refuse) | Bearer token for `/watch/*` — the owner's watch, through Zepp on the phone (`docs/contracts/watch-api.md`) |
+| `TUYA_CLIENT_ID`, `TUYA_SECRET` | no | empty (`/watch/lights` is 503) | Access ID / Secret of the Tuya cloud project linked to the owner's Smart Life account — the lights and the climate sensor on the watch |
+| `TUYA_BASE_URL` | no | `https://openapi.tuyaeu.com` | The Tuya project's data center |
 | `POSTGRES_PASSWORD` | yes for compose | — | Role `zebaro_core` of `zebaro-core-pg`; set once — read on the first start only, URL-safe |
 | `WG_PASSWORD` | yes for compose | — | wg-easy admin password (12+ chars); the bot gets it as `WG_EASY_PASSWORD` |
 | `HOME_PROXY_URL` | no | empty (boards go direct) | `http://user:pass@10.0.0.2:8899` — HTTP proxy on the owner's PC in the VPN; Work.ua, Robota.ua and LinkedIn are opened through it (they block the server's IP) and skipped in 2 s when it is off |

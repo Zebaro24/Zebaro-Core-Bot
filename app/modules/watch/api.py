@@ -18,6 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import settings
 from app.modules.site_contact.service import ContactRateLimit
+from app.modules.tuya import lights as tuya
+from app.modules.tuya.client import TuyaError
 from app.modules.watch import jobs, service
 
 logger = logging.getLogger("webhooks.watch")
@@ -26,6 +28,26 @@ router = APIRouter()
 
 # A leaked token must not loop restarts of the database; the owner taps far less than this.
 action_limit = ContactRateLimit(window_s=3600, per_sender=30, overall=30)
+# Lights are tapped far more often than containers; Tuya's Trial plan still counts every call.
+light_limit = ContactRateLimit(window_s=3600, per_sender=300, overall=300)
+
+
+class Colour(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    h: int = Field(ge=0, le=360)
+    s: int = Field(ge=0, le=100)
+
+
+class LightBody(BaseModel):
+    """What to change; anything left out stays as it is."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    on: bool | None = None
+    bright: int | None = Field(default=None, ge=1, le=100)
+    colour: Colour | None = None
+    white: bool = False
 
 
 class RestartBody(BaseModel):
@@ -146,3 +168,44 @@ async def stop(request: Request) -> dict[str, Any]:
 @router.post("/server/start")
 async def start(request: Request) -> dict[str, Any]:
     return await _act(request, "start")
+
+
+def _lights() -> tuya.Lights:
+    found = tuya.lights(settings.tuya_base_url, settings.tuya_client_id, settings.tuya_secret)
+    if found is None:
+        raise HTTPException(status_code=503, detail="Tuya is not configured")
+    return found
+
+
+async def _tuya(build: Callable[[], Any]) -> dict[str, Any]:
+    """Tuya failing (unreachable, a refused call, the Trial quota) is 502, with Tuya's own code."""
+    try:
+        result: dict[str, Any] = await build()
+        return result
+    except TuyaError as e:
+        logger.warning("Tuya refused the watch: %s", e)
+        raise HTTPException(status_code=502, detail=f"Tuya: {e}") from None
+
+
+@router.get("/lights")
+async def lights_read(request: Request) -> dict[str, Any]:
+    _check_token(request)
+    found = _lights()
+    return await _tuya(found.read)
+
+
+@router.post("/lights/{light_id}")
+async def lights_set(request: Request, light_id: str) -> dict[str, Any]:
+    _check_token(request)
+    try:
+        body = LightBody.model_validate_json(await request.body())
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False)) from e
+    found = _lights()
+    if not light_limit.allow("watch", time.monotonic()):
+        raise HTTPException(status_code=429, detail="Too many light changes")
+    colour = body.colour.model_dump() if body.colour else None
+    try:
+        return await _tuya(lambda: found.set(light_id, on=body.on, bright=body.bright, colour=colour, white=body.white))
+    except tuya.UnknownLight:
+        raise HTTPException(status_code=404, detail=f"No light {light_id}") from None
