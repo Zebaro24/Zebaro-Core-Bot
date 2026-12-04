@@ -11,7 +11,6 @@ Plain standard-library Python and dependency-free `.bat`: the tooling has to wor
 | `dev.bat`          | Locally: `dev` (the bot), `dev infra` / `dev stop` (PostgreSQL + Playwright in Docker), `dev gate`, `dev install`                              |
 | `prod.bat`         | Production over SSH: `prod health`, `prod ps`, `prod logs [c] [since]`, `prod state`, `prod restart <c>`, `prod` (a shell)                    |
 | `home_proxy.py`    | Runs on the owner's PC: the proxy the job search reaches some boards through, over the VPN (`app/modules/jobs/collect/home.py`)              |
-| `migrate_to_pg.py` | One-off move of MongoDB + SQLite → PostgreSQL with every value compared. Needs `poetry install` (the exception to the rule above); leaves with MongoDB |
 
 ## Cheat sheet
 

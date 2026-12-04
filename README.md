@@ -116,8 +116,7 @@ cp .env.example .env   # names of every variable; fill in the values
 docker compose up -d
 ```
 
-Starts five containers:
-- `zebaro-core-db` — the old MongoDB, no longer used; kept one release for the move and a rollback
+Starts four containers:
 - `zebaro-core-pg` — PostgreSQL 17 with pgvector: role and database `zebaro_core`; needs `POSTGRES_PASSWORD`
 - `zebaro-core-playwright` — Playwright browser server
 - `zebaro-core-bot` — bot + webhooks on `127.0.0.1:8000` (port configurable via `APP_PORT`; the

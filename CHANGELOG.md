@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **MongoDB is gone for good**: its container left the stack, and the one-off move script with it.
+  Everything has lived in PostgreSQL since v0.28.0; the old data on the server is removed by hand.
 - **The watch's server screen no longer fails at random**: its list and its summary arrived together
   and read one shared Docker view while the other rebuilt it. They now take turns.
 

@@ -21,8 +21,6 @@ if "!CMD!"=="" set "CMD=bot"
 rem docker-compose.override.yml publishes PostgreSQL (5433 - 5432 is often taken) and 9222; it is
 rem gitignored, so without it the containers run but the local bot cannot reach them.
 rem The project name (zebaro-core-bot) comes from the file itself; state goes to .\data.
-rem Moving from the old local layout, once: docker compose -p zebaro-core down,
-rem then  mkdir data ^& move mongo_db data\mongo  (otherwise the local bot starts on an empty DB).
 set "COMPOSE=docker compose -f "%ROOT%\docker-compose.yml""
 if exist "%ROOT%\docker-compose.override.yml" set "COMPOSE=!COMPOSE! -f "%ROOT%\docker-compose.override.yml""
 

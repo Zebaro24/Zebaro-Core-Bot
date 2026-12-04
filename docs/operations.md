@@ -107,9 +107,9 @@ back with `docker start`, a removed one only through CD, the one place that has 
 ## Production
 
 One VPS: `zebaro@server.zebaro.dev`. Compose in `/srv/zebaro-core/zebaro-core-bot` (project
-`zebaro-core-bot`), state in `/srv/zebaro-core/data/{mongo,postgres,state,vpn}` — the folder to back up.
+`zebaro-core-bot`), state in `/srv/zebaro-core/data/{postgres,state,vpn}` — the folder to back up.
 Containers `zebaro-core-bot`, `zebaro-core-pg` (PostgreSQL 17 + pgvector, role and database `zebaro_core` —
-every bit of the bot's data), `zebaro-core-db` (the old MongoDB 4.4, unused, kept one release), `zebaro-core-playwright` (browser
+every bit of the bot's data), `zebaro-core-playwright` (browser
 server, also used by Zebaro-Core-MCP), `zebaro-core-vpn` (wg-easy); network `zebaro-core_default`
 (named in compose; MCP and the site join it). Public `https://bot.zebaro.dev`. Use `scripts\prod.bat`,
 not long `ssh` lines.

@@ -8,28 +8,9 @@ x-deploy:
   group: zebaro-core
 
 services:
-  zebaro-core-db:
-    # The old MongoDB: the bot no longer uses it. Kept for one release — the move to zebaro-core-pg
-    # (scripts/migrate_to_pg.py) reads it, and an older tag rolled back to still runs on it.
-    image: mongo:4.4
-    container_name: zebaro-core-db
-    restart: "no"
-    environment:
-      - MONGO_INITDB_DATABASE=zebaro_core
-    volumes:
-      - ${DATA_DIR:-./data}/mongo:/data/db
-    expose:
-      - "27017"
-    healthcheck:
-      test: [ "CMD-SHELL", "mongo --quiet --eval 'db.adminCommand({ ping: 1 })' || exit 1" ]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-
   zebaro-core-pg:
     # The platform's one PostgreSQL (pgvector inside, for Zebaro-Core-MCP's RAG later). Always on:
-    # unlike the old MongoDB the bot never starts or stops it. On its first start (empty
+    # the bot never starts or stops it. On its first start (empty
     # data/postgres) it creates the role and database zebaro_core; the password is read then only —
     # changing POSTGRES_PASSWORD later does not change it in the database. A password, though the
     # port is only on the Docker network: the site and Playwright share that network.

@@ -69,8 +69,8 @@ state/
 # Dev version
 docker-compose.override.yml
 
-# State when the stack runs locally: ${DATA_DIR:-./data} in docker-compose.yml (mongo/, state/, vpn/ keys)
+# State when the stack runs locally: ${DATA_DIR:-./data} in docker-compose.yml (postgres/, state/, vpn/ keys)
 /data/
-# The layout before the deploy standard — move them into data/ (mongo_db → data/mongo)
+# The layout before the deploy standard — move them into data/
 mongo_db/
 /vpn/
