@@ -11,6 +11,9 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The watch's server screen no longer fails at random**: its list and its summary arrived together
+  and read one shared Docker view while the other rebuilt it. They now take turns.
+
 ## v0.32.0 — 2026-12-03
 
 - **The watch shows the server as the bot's Docker screen does**: projects in the same order with RAM

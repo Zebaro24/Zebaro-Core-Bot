@@ -145,6 +145,26 @@ async def test_a_project_lists_its_containers_running_first_and_marks_the_bot(ca
 
 
 @pytest.mark.asyncio
+async def test_the_list_and_the_glance_at_once_do_not_race(call, docker_client):
+    """The watch asks for both together; one shared DockerManager must not be rebuilt mid-read."""
+    import asyncio
+    import time as clock
+
+    def slow_stats(**_):
+        clock.sleep(0.05)  # docker stats takes seconds: wide open for a rebuild in between
+        return _stats(100)
+
+    for c in docker_client.containers.list.return_value:
+        c.stats.side_effect = slow_stats
+
+    server, glance = await asyncio.gather(call("GET", "/watch/server"), call("GET", "/watch/glance"))
+
+    assert server.status_code == 200 and glance.status_code == 200
+    assert sum(p["total"] for p in server.json()["projects"]) == 5
+    assert glance.json()["server"]["total"] == 5
+
+
+@pytest.mark.asyncio
 async def test_an_unknown_project_is_404(call):
     assert (await call("GET", "/watch/server/projects/Ghost")).status_code == 404
 

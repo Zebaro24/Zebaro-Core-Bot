@@ -3,12 +3,19 @@
 The server is read through the docker module's DockerManager — the same projects, order and figures
 as the bot's Docker screen in Telegram. Docker calls block: the routes run these in a thread.
 Nothing here knows HTTP.
+
+One DockerManager serves every request, and `update_projects()` rebuilds its dictionaries: two
+requests at once (the watch asks for the list and the glance together) would read one while the
+other rebuilds it. So every reader holds `_lock` — they queue instead of racing.
 """
 
 import logging
 import socket
+import threading
 import time
-from typing import Any
+from collections.abc import Callable
+from functools import wraps
+from typing import Any, TypeVar
 
 from docker.errors import NotFound
 
@@ -21,6 +28,18 @@ logger = logging.getLogger("watch.service")
 MB = 1024 * 1024
 
 _manager: DockerManager | None = None
+_lock = threading.Lock()
+
+T = TypeVar("T")
+
+
+def _serialized(fn: Callable[..., T]) -> Callable[..., T]:
+    @wraps(fn)
+    def run(*args: Any, **kwargs: Any) -> T:
+        with _lock:
+            return fn(*args, **kwargs)
+
+    return run
 
 
 class UnknownContainer(Exception):
@@ -54,6 +73,7 @@ def _problems(manager: DockerManager) -> list[str]:
     return sorted(name for name, p in manager.project_dict.items() if 0 < p.running_count() < len(p.containers))
 
 
+@_serialized
 def glance() -> dict[str, Any]:
     """One short answer for the widget and the card, without stats (they take seconds). A source that
     fails is null, never an error."""
@@ -81,6 +101,7 @@ def _project(project: DockerProject) -> dict[str, Any]:
     }
 
 
+@_serialized
 def server() -> dict[str, Any]:
     """The projects in the order of the bot's Docker screen, with the server's RAM and CPU."""
     manager = _docker()
@@ -96,6 +117,7 @@ def server() -> dict[str, Any]:
     }
 
 
+@_serialized
 def project(name: str) -> dict[str, Any]:
     """One project and its containers, running first."""
     found = _docker().get_project_by_key(name)
@@ -118,6 +140,7 @@ def project(name: str) -> dict[str, Any]:
     }
 
 
+@_serialized
 def restart(name: str) -> dict[str, Any]:
     container = _docker().get_container_by_key(name)
     if container is None:
