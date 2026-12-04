@@ -154,17 +154,63 @@ def project(name: str) -> dict[str, Any]:
     }
 
 
-@_serialized
-def restart(name: str) -> dict[str, Any]:
-    container = _docker().get_container_by_key(name)
+def _details(manager: DockerManager, c: DockerContainer) -> dict[str, Any]:
+    """One container in full for its own screen: the list's figures, plus what only it shows."""
+    running = c.is_running()
+    if running:
+        c.update_stats()
+    return {
+        "name": c.get_name(),
+        "project": c.get_project_name(),
+        "running": running,
+        "on_demand": c.is_on_demand(),
+        "self": _is_self(c),
+        "ram": int(c.get_memory_usage() // MB) if running else 0,
+        "ram_total": int(manager.get_memory_total() // MB),
+        "cpu": round(c.get_cpu_usage(), 1) if running else 0.0,
+        "uptime": c.get_uptime(),
+        "restarts": c.get_restarts(),
+        "ports": sorted(c.get_open_ports()),
+        "image": c.get_image(),
+    }
+
+
+def _found(manager: DockerManager, name: str) -> DockerContainer:
+    container = manager.get_container_by_key(name)
     if container is None:
         raise UnknownContainer(name)
-    if _is_self(container):
+    return container
+
+
+@_serialized
+def container(name: str) -> dict[str, Any]:
+    manager = _docker()
+    return _details(manager, _found(manager, name))
+
+
+# What the watch may do to a container: restart, stop, start. Each answers the container in full, as
+# its screen shows it after the action.
+_ACTIONS: dict[str, Callable[[DockerContainer], None]] = {
+    "restart": lambda c: c.container.restart(timeout=10),
+    "stop": lambda c: c.container.stop(timeout=10),
+    "start": lambda c: c.container.start(),
+}
+
+
+@_serialized
+def act(action: str, name: str) -> dict[str, Any]:
+    manager = _docker()
+    found = _found(manager, name)
+    if _is_self(found):
         raise OwnContainer(name)
-    logger.info("Restarting container %s for the watch", name)
+    logger.info("Watch: %s container %s", action, name)
     try:
-        container.container.restart(timeout=10)
+        _ACTIONS[action](found)
+        found.reload()
     except NotFound:
         raise UnknownContainer(name) from None
-    container.reload()
-    return {"name": name, "running": container.is_running(), "uptime": container.get_uptime()}
+    return _details(manager, found)
+
+
+def restart(name: str) -> dict[str, Any]:
+    return act("restart", name)

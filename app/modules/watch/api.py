@@ -12,13 +12,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import settings
 from app.modules.site_contact.service import ContactRateLimit
-from app.modules.watch import service
+from app.modules.watch import jobs, service
 
 logger = logging.getLogger("webhooks.watch")
 
@@ -55,10 +55,41 @@ async def _docker(fn: Callable[..., dict[str, Any]], *args: Any) -> dict[str, An
         raise HTTPException(status_code=503, detail="Docker is unreachable") from None
 
 
+async def _jobs_glance() -> dict[str, Any] | None:
+    try:
+        return await jobs.glance()
+    except Exception:
+        logger.exception("The job search is unreachable for the watch glance")
+        return None
+
+
 @router.get("/glance")
 async def glance(request: Request) -> dict[str, Any]:
     _check_token(request)
-    return await asyncio.to_thread(service.glance)
+    server, job_search = await asyncio.gather(asyncio.to_thread(service.glance), _jobs_glance())
+    return {**server, "jobs": job_search}
+
+
+async def _jobs(build: Callable[[], Any]) -> dict[str, Any]:
+    """The job search's database failing is 503, never zeros a watch would read as a quiet day."""
+    try:
+        result: dict[str, Any] = await build()
+        return result
+    except Exception:
+        logger.exception("The job search is unreachable for the watch")
+        raise HTTPException(status_code=503, detail="The job search is unreachable") from None
+
+
+@router.get("/jobs")
+async def jobs_day(request: Request) -> dict[str, Any]:
+    _check_token(request)
+    return await _jobs(jobs.day)
+
+
+@router.get("/jobs/stats")
+async def jobs_stats(request: Request, days: int = Query(7, ge=0, le=3650)) -> dict[str, Any]:
+    _check_token(request)
+    return await _jobs(lambda: jobs.stats(days))
 
 
 @router.get("/server")
@@ -76,18 +107,42 @@ async def project(request: Request, name: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"No project {name}") from None
 
 
-@router.post("/server/restart")
-async def restart(request: Request) -> dict[str, Any]:
+@router.get("/server/containers/{name}")
+async def container(request: Request, name: str) -> dict[str, Any]:
+    _check_token(request)
+    try:
+        return await _docker(service.container, name)
+    except service.UnknownContainer:
+        raise HTTPException(status_code=404, detail=f"No container {name}") from None
+
+
+async def _act(request: Request, action: str) -> dict[str, Any]:
     _check_token(request)
     try:
         body = RestartBody.model_validate_json(await request.body())
     except ValidationError as e:
         raise RequestValidationError(e.errors(include_url=False)) from e
+    # One limit for every action: a leaked token must not loop them either.
     if not action_limit.allow("watch", time.monotonic()):
-        raise HTTPException(status_code=429, detail="Too many restarts")
+        raise HTTPException(status_code=429, detail="Too many actions")
     try:
-        return await _docker(service.restart, body.name)
+        return await _docker(service.act, action, body.name)
     except service.UnknownContainer:
         raise HTTPException(status_code=404, detail=f"No container {body.name}") from None
     except service.OwnContainer:
-        raise HTTPException(status_code=409, detail="The bot does not restart itself") from None
+        raise HTTPException(status_code=409, detail="The bot does not stop or restart itself") from None
+
+
+@router.post("/server/restart")
+async def restart(request: Request) -> dict[str, Any]:
+    return await _act(request, "restart")
+
+
+@router.post("/server/stop")
+async def stop(request: Request) -> dict[str, Any]:
+    return await _act(request, "stop")
+
+
+@router.post("/server/start")
+async def start(request: Request) -> dict[str, Any]:
+    return await _act(request, "start")

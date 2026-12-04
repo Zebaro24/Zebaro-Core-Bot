@@ -32,13 +32,15 @@ the same figures. RAM is in MB, CPU in percent of one core, uptime in seconds (`
 What the widget and the card show. Fast: no per-container stats. A source that fails is `null`.
 
 ```json
-{"at": 1796320000, "server": {"up": 32, "total": 33, "problems": ["Neko"]}}
+{"at": 1796320000, "server": {"up": 32, "total": 33, "problems": ["Neko"]},
+ "jobs": {"hot": 3, "review": 4, "alert": false}}
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `at` | int | Unix seconds when the bot built it |
 | `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose; an on-demand container at rest is not down, see below); `null` — Docker unreachable |
+| `jobs` | object \| null | vacancies the bot sent and the owner has not decided, found in the last 7 days: `hot` 🔥 (on target), `review` 👀 (partial matches); `alert` — today's search broke (see `/watch/jobs`); `null` — the database unreachable |
 
 **On demand:** a container with restart policy `no` (compose `restart: "no"`) is started by hand or
 by another bot — the Minecraft servers the mc-manager bot starts. Stopped is its rest: it never makes
@@ -67,20 +69,59 @@ stats: about two seconds. `503` — Docker unreachable.
 policy `no`: stopped is its rest, not a failure. `self` — the bot's own
 container: the watch offers no restart for it. `404` — no such project; `503` — Docker unreachable.
 
-## `POST /watch/server/restart` — restart one container
+## `GET /watch/server/containers/{name}` — one container in full
+
+```json
+{"name": "zebaro-core-mcp", "project": "Zebaro-Core", "running": true, "on_demand": false, "self": false,
+ "ram": 180, "ram_total": 7940, "cpu": 0.5, "uptime": 3600, "restarts": 2, "ports": ["8000"],
+ "image": "ghcr.io/owner/zebaro-core-mcp:0.9.0"}
+```
+
+`ram_total` — the server's memory, MB (a container's share of it). `restarts` — Docker's restart count;
+`ports` — host ports published (`"51820/udp"` for anything not TCP). A stopped container: `ram`, `cpu`,
+`uptime` are `0`. `404` — no such container; `503` — Docker unreachable.
+
+## `POST /watch/server/restart` · `/stop` · `/start` — act on one container
 
 ```json
 {"name": "zebaro-core-mcp"}
 ```
 
-`name`: 1–128 characters of Docker's name pattern `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`.
+`name`: 1–128 characters of Docker's name pattern `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`. The answer is the
+container in full, as `GET /watch/server/containers/{name}` gives it, after the action.
 
 | Status | When |
 | --- | --- |
-| `200 {"name": "zebaro-core-mcp", "running": true, "uptime": 2}` | restarted (waits up to 10 s for it to stop) |
+| `200 {container}` | done (restart and stop wait up to 10 s for it to stop) |
 | `401` | token |
 | `404` | no such container |
 | `409` | the bot's own container — it would cut its own answer off |
 | `422` | the body does not validate |
-| `429` | more than 30 restarts in an hour |
+| `429` | more than 30 actions in an hour, all three together |
 | `503` | Docker refused or is unreachable |
+
+## `GET /watch/jobs` — the job search today
+
+```json
+{"today": {"runs": 5, "last_run": "14:10", "cards": 312, "new": 41, "filtered": 35, "hot": 3, "review": 3,
+           "down": null, "broken": [], "skipped": []},
+ "waiting": {"hot": 3, "review": 4}}
+```
+
+`today` — the owner's day so far, the figures heading the 👀 message in Telegram: `cards` distinct cards
+seen, `new` stored, `filtered` turned down by the filter, `hot` / `review` sent as 🔥 / 👀, `last_run`
+local `HH:MM`. `down` — why the search itself failed: `browser` (down every run), `crash`, `boards` (none
+opened), or `null`; `broken` — boards whose pages loaded with no card; `skipped` — boards left for the
+home PC. Before the day's first run: `runs` 0 and zeros. `waiting` as in the glance. `503` — the
+database unreachable.
+
+## `GET /watch/jobs/stats?days=7` — the funnel of a period
+
+```json
+{"days": 7, "found": 820, "filtered": 610, "sent": 210, "applied": 34, "replied": 6, "interview": 2,
+ "offer": 0, "reply_rate": 0.176}
+```
+
+`days` 0–3650, `0` — all time; vacancies found in the period, as the Jobs API's `/jobs/funnel`:
+`applied`…`offer` — how many reached the stage; `reply_rate` — replied / applied, `null` with none
+applied. `503` — the database unreachable.

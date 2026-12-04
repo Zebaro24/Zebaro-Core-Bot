@@ -235,3 +235,111 @@ async def test_a_docker_failure_on_restart_is_503(call, docker_client):
     _by_name(docker_client, "zebaro-core-mcp").restart.side_effect = RuntimeError("daemon said no")
 
     assert (await call("POST", "/watch/server/restart", content=b'{"name": "zebaro-core-mcp"}')).status_code == 503
+
+
+# --- one container, and stopping / starting it -----------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_container_in_full_for_its_screen(call):
+    body = (await call("GET", "/watch/server/containers/zebaro-core-mcp")).json()
+
+    assert (body["name"], body["project"], body["running"], body["self"]) == (
+        "zebaro-core-mcp",
+        "Zebaro-Core",
+        True,
+        False,
+    )
+    assert (body["ram"], body["ram_total"], body["cpu"]) == (200, 8192, 20.0)
+    assert (body["restarts"], body["ports"], body["image"], body["on_demand"]) == (0, [], "img", False)
+    assert body["uptime"] > 0
+
+    asleep = (await call("GET", "/watch/server/containers/mc-stoneblock4")).json()
+    assert (asleep["running"], asleep["on_demand"], asleep["ram"], asleep["uptime"]) == (False, True, 0, 0)
+
+    assert (await call("GET", "/watch/server/containers/ghost")).status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("action", "docker_call"), [("stop", "stop"), ("start", "start")])
+async def test_stop_and_start_answer_the_container_in_full(call, docker_client, action, docker_call):
+    response = await call("POST", f"/watch/server/{action}", content=b'{"name": "zebaro-core-mcp"}')
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "zebaro-core-mcp" and "ram_total" in response.json()
+    getattr(_by_name(docker_client, "zebaro-core-mcp"), docker_call).assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["stop", "start", "restart"])
+async def test_the_bot_never_stops_itself(call, docker_client, action):
+    assert (await call("POST", f"/watch/server/{action}", content=b'{"name": "zebaro-core-bot"}')).status_code == 409
+    _by_name(docker_client, "zebaro-core-bot").stop.assert_not_called()
+
+
+# --- the job search ---------------------------------------------------------------------------------
+
+
+def _job(hours_ago, moderation="sent", status="pending"):
+    from datetime import datetime, timedelta
+
+    from app.core.sql import new_id
+
+    return {
+        "_id": new_id(),
+        "platform_name": "Dou",
+        "title": "Python Developer",
+        "company": "Acme",
+        "link": f"https://jobs.dou.ua/vacancies/{new_id()}/",
+        "found_at": datetime.utcnow() - timedelta(hours=hours_ago),
+        "moderation": moderation,
+        "user_status": status,
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_day_and_what_waits_for_the_owner(sql_db):
+    from datetime import datetime
+
+    from app.modules.jobs import store
+    from app.modules.jobs.collect.runs import new_counts, record_run
+    from app.modules.watch import jobs
+
+    await store.put([
+        _job(1, "top"), _job(1, "sent"), _job(1, "review"), _job(1, "rejected_by_filter"),
+        _job(1, "sent", "applied"),  # decided: not waiting
+        _job(24 * 10, "sent"),  # older than a week: let go, not waiting
+    ])  # fmt: skip
+    counts = {"Dou": {**new_counts(), "searches": 2, "cards": 30}}
+    await record_run(counts, browser_down=False, home_down=False, now=datetime.now())
+
+    day = await jobs.day()
+
+    assert day["waiting"] == {"hot": 2, "review": 1}
+    today = day["today"]
+    assert (today["runs"], today["hot"], today["review"], today["filtered"], today["down"]) == (1, 3, 1, 1, None)
+
+    funnel = await jobs.stats(7)
+    assert (funnel["days"], funnel["found"], funnel["filtered"], funnel["applied"]) == (7, 5, 1, 1)
+    assert (await jobs.stats(0))["found"] == 6
+
+    assert await jobs.glance() == {"hot": 2, "review": 1, "alert": False}
+
+
+@pytest.mark.asyncio
+async def test_no_run_today_is_zeros_not_an_error(sql_db):
+    from app.modules.watch import jobs
+
+    today = await jobs.today()
+    assert (today["runs"], today["cards"], today["down"]) == (0, 0, None)
+
+
+@pytest.mark.asyncio
+async def test_the_job_routes_say_503_when_the_database_is_down(call, mocker):
+    from app.modules.watch import jobs
+
+    mocker.patch.object(jobs, "waiting", side_effect=RuntimeError("down"))
+    assert (await call("GET", "/watch/jobs")).status_code == 503
+    # The glance stays up: its job part is null.
+    glance = await call("GET", "/watch/glance")
+    assert glance.status_code == 200 and glance.json()["jobs"] is None
