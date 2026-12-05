@@ -28,7 +28,7 @@ router = APIRouter()
 
 # A leaked token must not loop restarts of the database; the owner taps far less than this.
 action_limit = ContactRateLimit(window_s=3600, per_sender=30, overall=30)
-# Lights are tapped far more often than containers; Tuya's Trial plan still counts every call.
+# Lights are tapped far more often than containers; still a ceiling for a leaked token.
 light_limit = ContactRateLimit(window_s=3600, per_sender=300, overall=300)
 
 
@@ -170,15 +170,15 @@ async def start(request: Request) -> dict[str, Any]:
     return await _act(request, "start")
 
 
-def _lights() -> tuya.Lights:
-    found = tuya.lights(settings.tuya_base_url, settings.tuya_client_id, settings.tuya_secret)
+async def _lights() -> tuya.Lights:
+    found = await tuya.lights()
     if found is None:
-        raise HTTPException(status_code=503, detail="Tuya is not configured")
+        raise HTTPException(status_code=503, detail="Tuya is not signed in (/tuya in Telegram)")
     return found
 
 
 async def _tuya(build: Callable[[], Any]) -> dict[str, Any]:
-    """Tuya failing (unreachable, a refused call, the Trial quota) is 502, with Tuya's own code."""
+    """Tuya failing (unreachable, a refused call, a sign-in it no longer takes) is 502, with Tuya's own code."""
     try:
         result: dict[str, Any] = await build()
         return result
@@ -190,7 +190,7 @@ async def _tuya(build: Callable[[], Any]) -> dict[str, Any]:
 @router.get("/lights")
 async def lights_read(request: Request) -> dict[str, Any]:
     _check_token(request)
-    found = _lights()
+    found = await _lights()
     return await _tuya(found.read)
 
 
@@ -201,7 +201,7 @@ async def lights_set(request: Request, light_id: str) -> dict[str, Any]:
         body = LightBody.model_validate_json(await request.body())
     except ValidationError as e:
         raise RequestValidationError(e.errors(include_url=False)) from e
-    found = _lights()
+    found = await _lights()
     if not light_limit.allow("watch", time.monotonic()):
         raise HTTPException(status_code=429, detail="Too many light changes")
     colour = body.colour.model_dump() if body.colour else None

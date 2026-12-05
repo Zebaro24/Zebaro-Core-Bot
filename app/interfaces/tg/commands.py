@@ -28,6 +28,7 @@ ADMIN = [
     BotCommand(command="vpn", description="Люди в VPN: онлайн, трафик, файлы"),
     BotCommand(command="spotify", description="Spotify Family: банка, долги, напоминания"),
     BotCommand(command="github", description="GitHub: репо, уровни, темы форума"),
+    BotCommand(command="tuya", description="Smart Life: вход для света на часах"),
     BotCommand(command="services", description="Сервисы и инфраструктура"),
 ]
 

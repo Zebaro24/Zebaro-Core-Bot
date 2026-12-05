@@ -32,8 +32,9 @@ modules/
   spotify/        family plan: monobank client, sync, ledger (pure), schedule, report
   vpn/            wg-easy API client, addresses 10.0.0.x, profiles, traffic, installer/ (EXE)
   speedtest/      SpeedTestManager (speed.cloudflare.com over httpx)
-  tuya/           the owner's Smart Life devices through the Tuya cloud: client (signed OpenAPI, token),
-                  lights (devices of the linked account, each one's codes from its specification; "all")
+  tuya/           the owner's Smart Life devices through the Tuya cloud: client (Tuya's device-sharing SDK,
+                  the Home Assistant sign-in: QR scanned in Smart Life, session in kv `tuya`), lights
+                  (every home's devices, each one's codes from its specification; "all"), tg/ (/tuya)
   watch/          the owner's watch: service (short dicts over docker's DockerManager, as the Telegram
                   Docker screen), jobs (the day and the funnel, over jobs' runs and report) + /watch/*
                   routes (lights through tuya/)

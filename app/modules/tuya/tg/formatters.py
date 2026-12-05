@@ -1,0 +1,42 @@
+"""/tuya texts: the sign-in to Smart Life and its state."""
+
+import html
+from typing import Any
+
+HOW = (
+    "💡 <b>Smart Life</b> — не подключён\n\n"
+    "1. Smart Life → Я → ⚙️ Настройки → Аккаунт и безопасность → <b>User Code</b>\n"
+    "2. Пришли сюда: <code>/tuya КОД</code>\n"
+    "3. Отсканируй QR в Smart Life (кнопка сканера на главной) и подтверди"
+)
+
+
+def format_scan(wait_s: int) -> str:
+    return f"📷 Отсканируй в Smart Life и подтверди вход. Жду {wait_s // 60} мин."
+
+
+def format_linked(session: dict[str, Any], read: dict[str, Any] | None, error: str | None = None) -> str:
+    who = html.escape(str(session.get("username") or "аккаунт"))
+    lines = [f"💡 <b>Smart Life</b> — подключён: {who}"]
+    if read is not None:
+        lights = [light for light in read["lights"] if light["id"] != "all"]
+        on = sum(1 for light in lights if light["on"])
+        lines.append(f"Свет: {len(lights)} (горит {on}) · датчики: {len(read['sensors'])}")
+        for sensor in read["sensors"]:
+            lines.append(f"🌡 {html.escape(str(sensor['name']))}: {sensor['temp']}° · {sensor['humidity']}%")
+    if error:
+        lines.append(f"⚠️ Tuya не отвечает: {html.escape(error)}. Не проходит долго — войди заново: /tuya КОД")
+    lines.append("\nВыйти: <code>/tuya off</code>")
+    return "\n".join(lines)
+
+
+def format_timeout() -> str:
+    return "⌛ Время вышло, вход не подтверждён. Ещё раз: <code>/tuya КОД</code>"
+
+
+def format_refused(error: str) -> str:
+    return f"❌ Tuya не дала QR: {html.escape(error)}. Проверь User Code."
+
+
+def format_signed_out() -> str:
+    return "💡 Smart Life отключён. Свет на часах — до нового входа (/tuya)."

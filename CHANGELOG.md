@@ -11,6 +11,12 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **Smart Life without keys**: the bot signs in to the owner's Smart Life account itself, the way
+  Home Assistant does — `/tuya <User Code>` (Smart Life → Me → Settings → Account and Security) sends a
+  QR, scanning it in Smart Life is the whole sign-in. `/tuya` shows the lights and sensors it sees,
+  `/tuya off` signs out. The sign-in survives restarts. `TUYA_CLIENT_ID` / `TUYA_SECRET` and the Tuya
+  cloud project are no longer needed, nor its Trial plan's monthly call limit.
+
 ## v0.34.0 — 2026-12-05
 
 - **The lights and the climate sensor on the watch**: the bulbs, strips and temperature/humidity

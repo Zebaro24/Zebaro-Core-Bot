@@ -2431,6 +2431,21 @@ files = [
 ]
 
 [[package]]
+name = "paho-mqtt"
+version = "2.2.0"
+description = "MQTT version 5.0/3.1.1 client class"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "paho_mqtt-2.2.0-py3-none-any.whl", hash = "sha256:3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d"},
+    {file = "paho_mqtt-2.2.0.tar.gz", hash = "sha256:bcf706f03f1f49e0fc3ae166dc7b67ee35463496f8bdfd7c9c36181f6ba635c9"},
+]
+
+[package.extras]
+proxy = ["pysocks"]
+
+[[package]]
 name = "pathspec"
 version = "1.1.1"
 description = "Utility library for gitignore style pattern matching of file paths."
@@ -3211,6 +3226,18 @@ files = [
 ]
 
 [[package]]
+name = "segno"
+version = "1.6.6"
+description = "QR Code and Micro QR Code generator for Python"
+optional = false
+python-versions = ">=3.5"
+groups = ["main"]
+files = [
+    {file = "segno-1.6.6-py3-none-any.whl", hash = "sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7"},
+    {file = "segno-1.6.6.tar.gz", hash = "sha256:e60933afc4b52137d323a4434c8340e0ce1e58cec71439e46680d4db188f11b3"},
+]
+
+[[package]]
 name = "sortedcontainers"
 version = "2.4.0"
 description = "Sorted Containers -- Sorted List, Sorted Dict, Sorted Set"
@@ -3435,6 +3462,22 @@ files = [
     {file = "tomli_w-1.2.0-py3-none-any.whl", hash = "sha256:188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90"},
     {file = "tomli_w-1.2.0.tar.gz", hash = "sha256:2dd14fac5a47c27be9cd4c976af5a12d87fb1f0b4512f81d69cce3b35ae25021"},
 ]
+
+[[package]]
+name = "tuya-device-sharing-sdk"
+version = "0.2.15"
+description = "A Python sdk for Tuya Open API, which provides IoT capabilities, maintained by Tuya official"
+optional = false
+python-versions = ">=3.7"
+groups = ["main"]
+files = [
+    {file = "tuya_device_sharing_sdk-0.2.15-py3-none-any.whl", hash = "sha256:415ef070c7b6059f9df97b0f89462d5834af99115f2c6a548c888658cf23e420"},
+    {file = "tuya_device_sharing_sdk-0.2.15.tar.gz", hash = "sha256:360e29e95b63019ba179b8b9b43530fd4f02647ec41deaedd735b753d7877041"},
+]
+
+[package.dependencies]
+paho-mqtt = "*"
+requests = "*"
 
 [[package]]
 name = "typing-extensions"
@@ -3688,4 +3731,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11.5,<3.15"
-content-hash = "7105f8a90a26f0a09a261c866facb8ba67f7020b4f3071c63b79d45aa0484e40"
+content-hash = "03f45362ba419d87a8da147c07c53b609a192c68d2c581a1654af4240249a79d"

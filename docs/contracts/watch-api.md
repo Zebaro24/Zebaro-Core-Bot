@@ -128,8 +128,9 @@ applied. `503` — the database unreachable.
 
 ## `GET /watch/lights` — the lights and the climate sensors
 
-The owner's Smart Life devices through the Tuya cloud (`app/modules/tuya`): whatever the linked
-account has, nothing listed by hand. A read is kept 15 s (Tuya's Trial plan counts calls).
+The owner's Smart Life devices through the Tuya cloud (`app/modules/tuya`): whatever the account the
+bot is signed in to has (`/tuya` in Telegram, a QR scanned in Smart Life), every home, nothing listed by
+hand. A read is kept 15 s.
 
 ```json
 {"sensors": [{"id": "bf31…", "name": "Датчик", "online": true, "temp": 22.4, "humidity": 48.0, "battery": 80}],
@@ -145,8 +146,8 @@ account has, nothing listed by hand. A read is kept 15 s (Tuya's Trial plan coun
 | `bright` | 0–100, each device's own range mapped (in colour mode: the colour's brightness); `null` — unknown |
 | `colour` | `{h 0–360, s 0–100}` in colour mode, `null` in white; `can_colour` — the device takes a colour |
 
-`503` — the Tuya keys are not set on the bot; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
-refused or is unreachable (a quota, a lapsed Trial, the account not linked).
+`503` — the bot is not signed in to Smart Life; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
+refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
 
 ## `POST /watch/lights/{id}` — switch one light, or `all`
 

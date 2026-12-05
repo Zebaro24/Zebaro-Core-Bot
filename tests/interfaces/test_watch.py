@@ -1,5 +1,5 @@
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -349,21 +349,20 @@ async def test_the_job_routes_say_503_when_the_database_is_down(call, mocker):
 
 
 @pytest.mark.asyncio
-async def test_lights_without_tuya_keys_are_503(call, mocker):
-    mocker.patch.object(route, "settings", MagicMock(watch_api_token=TOKEN, tuya_client_id="", tuya_secret=""))
+async def test_lights_without_a_tuya_sign_in_are_503(call, mocker):
+    mocker.patch.object(route.tuya, "lights", AsyncMock(return_value=None))
     assert (await call("GET", "/watch/lights")).status_code == 503
 
 
 @pytest.mark.asyncio
 async def test_lights_pass_the_change_on_and_refuse_a_bad_one(call, mocker):
-    from unittest.mock import AsyncMock
 
     from app.modules.tuya.client import TuyaError
 
     fake = MagicMock()
     fake.read = AsyncMock(return_value={"sensors": [], "lights": []})
     fake.set = AsyncMock(return_value={"sensors": [], "lights": []})
-    mocker.patch.object(route.tuya, "lights", return_value=fake)
+    mocker.patch.object(route.tuya, "lights", AsyncMock(return_value=fake))
 
     assert (await call("GET", "/watch/lights")).json() == {"sensors": [], "lights": []}
     ok = await call("POST", "/watch/lights/b1", content=b'{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}}')

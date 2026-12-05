@@ -1,4 +1,5 @@
-"""The owner's lights and climate sensors in Smart Life, read and switched through the Tuya cloud.
+"""The owner's lights and climate sensors in Smart Life, read and switched through the Tuya cloud
+(the device-sharing API the owner signed in to: client.py).
 
 Nothing is listed by hand: the devices are whatever the linked Smart Life account has (bulbs, strips,
 temperature/humidity sensors), so a new bulb shows up by itself. Each device's codes and ranges come
@@ -8,8 +9,8 @@ a sensor's temperature in tenths) — read once per device and kept.
 "All" is a light made here: every light at once. Whether Tuya's cloud sees the groups made in the
 Smart Life app is not documented, so the group is not taken from there.
 
-The Trial plan counts calls per month: a read is kept CACHE_S seconds, and one read is one call (the
-account's devices come with their status). Nothing here knows HTTP routes.
+A read is kept CACHE_S seconds: the watch asks often, and the devices of every home come with their
+status (one call for the homes, one per home). Nothing here knows HTTP routes.
 """
 
 import json
@@ -18,6 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.modules.tuya import client as tuya_client
 from app.modules.tuya.client import TuyaClient, TuyaError
 
 logger = logging.getLogger("tuya.lights")
@@ -112,18 +114,13 @@ class Lights:
         self._read_at = 0.0
 
     async def _devices(self) -> list[dict[str, Any]]:
-        """The linked account's devices with their status, every page; kept CACHE_S seconds."""
+        """The devices of every home of the account, with their status; kept CACHE_S seconds."""
         if self._read and time.monotonic() - self._read_at < CACHE_S:
             return self._read
         devices: list[dict[str, Any]] = []
-        last = ""
-        while True:
-            query: dict[str, Any] = {"size": 100, **({"last_row_key": last} if last else {})}
-            page = await self.client.call("GET", "/v1.0/iot-01/associated-users/devices", query)
-            devices.extend(page.get("devices") or [])
-            last = page.get("last_row_key") or ""
-            if not page.get("has_more") or not last:
-                break
+        for home in await self.client.call("GET", "/v1.0/m/life/users/homes") or []:
+            found = await self.client.call("GET", "/v1.0/m/life/ha/home/devices", {"homeId": str(home["ownerId"])})
+            devices.extend(found or [])
         self._read, self._read_at = devices, time.monotonic()
         return devices
 
@@ -132,7 +129,7 @@ class Lights:
         if known:
             return known
         try:
-            spec = await self.client.call("GET", f"/v1.0/iot-03/devices/{device['id']}/specifications")
+            spec = await self.client.call("GET", f"/v1.1/m/life/{device['id']}/specifications")
         except TuyaError as e:
             logger.warning("No specification for %s (%s): the usual ranges", device.get("name"), e)
             spec = None
@@ -212,11 +209,11 @@ class Lights:
             value = {"h": colour["h"] % 360, "s": max(0, min(100, colour["s"])) * 10, "v": max(10, level * 10)}
             if s.mode:
                 commands.append({"code": s.mode, "value": "colour"})
-            commands.append({"code": s.colour, "value": value})
+            commands.append({"code": s.colour, "value": json.dumps(value)})
         elif bright is not None:
             if status.get(s.mode) == "colour" and s.colour and not white:
                 current = _colour(status.get(s.colour)) or {"h": 0, "s": 0, "v": 1000}
-                commands.append({"code": s.colour, "value": {**current, "v": max(10, bright * 10)}})
+                commands.append({"code": s.colour, "value": json.dumps({**current, "v": max(10, bright * 10)})})
             elif s.bright:
                 commands.append({"code": s.bright, "value": _raw(bright, s.bright_min, s.bright_max)})
         if white and s.mode:
@@ -233,9 +230,7 @@ class Lights:
         for device in targets:
             commands = await self._commands(device, on, bright, colour, white)
             if commands:
-                await self.client.call(
-                    "POST", f"/v1.0/iot-03/devices/{device['id']}/commands", body={"commands": commands}
-                )
+                await self.client.call("POST", f"/v1.1/m/thing/{device['id']}/commands", body={"commands": commands})
         self._read_at = 0.0  # what was just sent is read back, not the cache
         return await self.read()
 
@@ -243,11 +238,18 @@ class Lights:
 _lights: Lights | None = None
 
 
-def lights(base_url: str, client_id: str, secret: str) -> Lights | None:
-    """The one Lights of the process; None until the Tuya keys are set."""
+async def lights() -> Lights | None:
+    """The one Lights of the process; None until the owner signs in (/tuya in Telegram)."""
     global _lights
-    if not client_id or not secret:
-        return None
-    if _lights is None or _lights.client.client_id != client_id:
-        _lights = Lights(TuyaClient(base_url, client_id, secret))
+    if _lights is None:
+        session = await tuya_client.session()
+        if session is None:
+            return None
+        _lights = Lights(TuyaClient(session))
     return _lights
+
+
+def forget() -> None:
+    """After a sign-in or sign-out: the next lights() reads the session again."""
+    global _lights
+    _lights = None

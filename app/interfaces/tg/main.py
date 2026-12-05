@@ -55,6 +55,7 @@ from app.modules.spotify.tg.notifications import (
     spotify_poll,
     spotify_tick,
 )
+from app.modules.tuya.tg import handlers as tuya
 from app.modules.vpn.service import WATCH_JOB_ID, WATCH_MINUTES, WEEKLY_JOB_ID, VpnService
 from app.modules.vpn.tg import handlers as vpn
 from app.modules.vpn.tg.notifications import vpn_watch, vpn_weekly
@@ -81,6 +82,7 @@ async def start_bot() -> None:
     dp.include_router(get_job_openings.router)
     dp.include_router(job_stats.router)
     dp.include_router(vpn.router)
+    dp.include_router(tuya.router)
     dp.include_router(spotify.router)
     dp.include_router(services.router)
     dp.include_router(notify.router)
