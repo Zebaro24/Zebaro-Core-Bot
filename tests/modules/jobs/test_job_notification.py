@@ -2,7 +2,7 @@ import sys
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError, TelegramRetryAfter
 
 mock_settings = MagicMock()
 mock_settings.telegram_docker_access_ids = [123]
@@ -113,6 +113,28 @@ async def test_send_job_waits_out_flood_control_and_retries(mocker):
     assert await notification._send_job(bot, _job(), None) is True
     assert bot.send_rich_message.await_count == 2
     sleep.assert_awaited_once_with(3)
+
+
+@pytest.mark.asyncio
+async def test_send_job_retries_when_telegram_is_unreachable(mocker):
+    sleep = mocker.patch("app.modules.jobs.tg.notifications.search.asyncio.sleep", new=AsyncMock())
+    reset = TelegramNetworkError(method=MagicMock(), message="Connection reset by peer")
+    bot = MagicMock()
+    bot.send_rich_message = AsyncMock(side_effect=[reset, reset, None])
+
+    assert await notification._send_job(bot, _job(), None) is True
+    assert bot.send_rich_message.await_count == 3
+    assert [c.args[0] for c in sleep.await_args_list] == [2, 5]
+
+
+@pytest.mark.asyncio
+async def test_send_job_gives_up_when_telegram_stays_unreachable(mocker):
+    mocker.patch("app.modules.jobs.tg.notifications.search.asyncio.sleep", new=AsyncMock())
+    bot = MagicMock()
+    bot.send_rich_message = AsyncMock(side_effect=TelegramNetworkError(method=MagicMock(), message="down"))
+
+    assert await notification._send_job(bot, _job(), None) is False
+    assert bot.send_rich_message.await_count == notification._SEND_ATTEMPTS
 
 
 @pytest.mark.asyncio

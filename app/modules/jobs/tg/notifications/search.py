@@ -5,7 +5,7 @@ from functools import partial
 from typing import TypeVar
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramRetryAfter
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramNetworkError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardMarkup, InputRichMessage, Message
 
 from app.core.config import settings
@@ -25,8 +25,11 @@ logger = logging.getLogger("tg.notification.job")
 # goes without — an unknown effect would be the reason the rich one was refused.
 FIRE_EFFECT_ID = "5104841245755180586"
 
-# How many flood-control waits one vacancy may take before it is given up on.
+# How many flood-control or network waits one vacancy may take before it is given up on.
 _SEND_ATTEMPTS = 5
+# Seconds to wait after the n-th network failure (07.12.2026: one "Connection reset by peer" from
+# api.telegram.org dropped a 🔥 vacancy for good — it was already saved, so no later run offers it).
+_NETWORK_BACKOFF = (2, 5, 15, 30)
 
 # Webhook updates are now handled concurrently, so nothing else stops a manual search
 # from overlapping another one (or the scheduled run) and sending every vacancy twice.
@@ -88,6 +91,7 @@ _T = TypeVar("_T")
 
 async def _with_retries(deliver: Callable[[], Awaitable[_T]]) -> _T | None:
     """What `deliver` returned, or None when the vacancy was given up on."""
+    network_failures = 0
     for _ in range(_SEND_ATTEMPTS):
         try:
             return await deliver()
@@ -95,10 +99,17 @@ async def _with_retries(deliver: Callable[[], Awaitable[_T]]) -> _T | None:
             # The vacancies are already saved, so a dropped message is never offered again.
             logger.warning("Telegram flood control, waiting %s s", e.retry_after)
             await asyncio.sleep(e.retry_after)
+        except TelegramNetworkError as e:
+            # Telegram unreachable for a moment: worth another try, the vacancy is never offered again.
+            # A timeout after Telegram took the message may show it twice — better than not at all.
+            wait = _NETWORK_BACKOFF[min(network_failures, len(_NETWORK_BACKOFF) - 1)]
+            network_failures += 1
+            logger.warning("Telegram unreachable (%s), retrying in %s s", e, wait)
+            await asyncio.sleep(wait)
         except TelegramAPIError:
             logger.exception("Failed to send a vacancy, moving on to the next one")
             return None
-    logger.error("Gave up on a vacancy after %d flood-control waits", _SEND_ATTEMPTS)
+    logger.error("Gave up on a vacancy after %d flood-control or network waits", _SEND_ATTEMPTS)
     return None
 
 
