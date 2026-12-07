@@ -16,6 +16,9 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
   QR, scanning it in Smart Life is the whole sign-in. `/tuya` shows the lights and sensors it sees,
   `/tuya off` signs out. The sign-in survives restarts. `TUYA_CLIENT_ID` / `TUYA_SECRET` and the Tuya
   cloud project are no longer needed, nor its Trial plan's monthly call limit.
+- **No 🔥 vacancy lost to a network blip**: when api.telegram.org is briefly unreachable, the vacancy
+  card is sent again after a short wait instead of being dropped (on 07.12 one card was lost to
+  "Connection reset by peer" and, already saved, was never offered again).
 
 ## v0.34.0 — 2026-12-05
 
