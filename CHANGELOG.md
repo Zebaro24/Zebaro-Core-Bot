@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.35.0 — 2026-12-07
+
 - **Smart Life without keys**: the bot signs in to the owner's Smart Life account itself, the way
   Home Assistant does — `/tuya <User Code>` (Smart Life → Me → Settings → Account and Security) sends a
   QR, scanning it in Smart Life is the whole sign-in. `/tuya` shows the lights and sensors it sees,
