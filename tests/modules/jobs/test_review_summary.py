@@ -195,6 +195,17 @@ def test_a_broken_board_and_a_dead_browser_say_so():
     assert "<blockquote expandable>" in day_stats_plain(stats)
 
 
+def test_a_bot_check_is_a_block_line_not_a_broken_alarm():
+    from app.modules.jobs.tg.formatters.day import day_stats_html
+
+    work_ua = {"platform": "Work.ua", "searches": 3, "cards": 0, "failed": 0, "blocked": 3, "skipped": 0, "new": 0,
+               "repeats": 0, "filtered_out": 0, "surfaced": 0}  # fmt: skip
+    text = day_stats_html(_stats(platforms=[_stats()["platforms"][0], work_ua], blocked=["Work.ua"]))
+
+    assert "🛡 Не пустила проверка Cloudflare: Work.ua 3 — парсер цел, это блок" in text
+    assert "❗" not in text and "✅ Площадки отвечают" in text
+
+
 def test_pages_that_never_loaded_are_not_a_broken_parser_nor_a_quiet_market():
     from app.modules.jobs.tg.formatters.day import day_stats_html
 

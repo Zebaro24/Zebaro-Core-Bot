@@ -9,7 +9,8 @@ boards silent that were only skipped. So every run adds its figures to the day's
 * `runs`, `browser_down` (Playwright was not there), `home_down` (the PC did not answer),
   `crashed` (the run stopped on an error);
 * per board: `searches` opened, `cards` on their list pages (known ones included), `failed`
-  pages, `skipped` searches (the home PC was off);
+  pages, `blocked` pages (a bot check stayed in place of the list — the board turned us away, the
+  parser is fine; 08.12.2026), `skipped` searches (the home PC did not answer);
 * `seen`: per board, the ids of the cards on its list pages (03.12.2026). An hourly run sees mostly
   the same cards again, so the summed `cards` read 863 on a day of 200 distinct ones: the day's
   figure is the count of distinct ids, and `cards` stays as the total of views. Days recorded
@@ -33,7 +34,7 @@ from app.modules.jobs import store
 logger = logging.getLogger("job_searcher.runs")
 
 KEY = "job_day:{}"
-COUNTS = ("searches", "cards", "failed", "skipped")
+COUNTS = ("searches", "cards", "failed", "blocked", "skipped")
 SURFACED = ("top", "sent", "review")
 REJECTED = "rejected_by_filter"
 DUPLICATE = "duplicate"
@@ -137,9 +138,10 @@ def _summarise(
         "filtered_out": tiers.get(REJECTED, 0),
         "reasons": dict(reasons.most_common()),
         "by_tier": {tier: tiers.get(tier, 0) for tier in SURFACED},
-        # Pages loaded, and not one card on any: a broken selector or a block. A board whose every
-        # page failed to load is not this — it shows as `failed`.
-        "broken": [b["platform"] for b in boards if b["searches"] > b["failed"] and not b["views"]],
+        # Pages loaded, and not one card on any: a broken selector. A board whose every page failed
+        # to load or stayed behind a bot check is not this — it shows as `failed` / `blocked`.
+        "broken": [b["platform"] for b in boards if b["searches"] > b["failed"] + b["blocked"] and not b["views"]],
+        "blocked": [b["platform"] for b in boards if b["blocked"]],
         # Not opened at all this period: every search of it waited for the home PC.
         "not_searched": [b["platform"] for b in boards if b["skipped"] and not b["searches"]],
         "skipped": [b["platform"] for b in boards if b["skipped"]],

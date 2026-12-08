@@ -135,6 +135,10 @@ def _verdict(stats: dict[str, Any]) -> list[str]:
         lines.append("⚠️ Не открылись страницы: " + ", ".join(failed))
     if [b for b in stats["platforms"] if b["searches"] and b["failed"] >= b["searches"] and not b["cards"]]:
         broken = True  # a board that never loaded is not a quiet market either
+    blocked = [f"{html.escape(b['platform'])} {b['blocked']}" for b in stats["platforms"] if b.get("blocked")]
+    if blocked:
+        # The board's bot check turned us away — the parser is fine, and it often lets us in next run.
+        lines.append("🛡 Не пустила проверка Cloudflare: " + ", ".join(blocked) + " — парсер цел, это блок")
     if stats["skipped"]:
         names = html.escape(", ".join(stats["skipped"]))
         home = stats["home_down"]

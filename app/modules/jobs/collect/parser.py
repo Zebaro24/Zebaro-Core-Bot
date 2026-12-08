@@ -4,7 +4,8 @@ from datetime import datetime
 from urllib.parse import quote, urlparse
 
 from bs4 import BeautifulSoup
-from playwright.async_api import Browser, Page, TimeoutError, async_playwright
+from playwright.async_api import Browser, Page, Response, TimeoutError, async_playwright
+from playwright.async_api import Error as PlaywrightError
 from playwright_stealth import Stealth
 
 from app.core.config import settings
@@ -126,10 +127,28 @@ class JobParser:
             self.counts.setdefault(listeners.platform_name, new_counts())[field] += n
 
     @staticmethod
+    async def _goto(page: Page, url: str) -> Response | None:
+        try:
+            return await page.goto(url, wait_until="load", timeout=_PAGE_TIMEOUT_MS)
+        except TimeoutError:
+            raise
+        except PlaywrightError as e:
+            # One dropped connection (net::ERR_CONNECTION_CLOSED) left the tab still navigating, to
+            # Chromium's error page and then to the failed URL, and every next goto on it was
+            # "interrupted by another navigation": one blip cost the run ten searches (08.12.2026).
+            # Let the tab settle, then try once more.
+            logger.warning("Opening %s failed (%s) — letting the tab settle, one more try", url, str(e).splitlines()[0])
+            try:
+                await page.wait_for_load_state("load", timeout=_RENDER_TIMEOUT_MS)
+            except PlaywrightError:
+                pass
+            return await page.goto(url, wait_until="load", timeout=_PAGE_TIMEOUT_MS)
+
+    @staticmethod
     async def _get_page_content(page: Page, url: str, wait_selector: str | None = None) -> str:
         status = None
         try:
-            response = await page.goto(url, wait_until="load", timeout=_PAGE_TIMEOUT_MS)
+            response = await JobParser._goto(page, url)
             status = response.status if response else None
         except TimeoutError:
             logger.error("Timeout for %s — continuing with current page state", url)
@@ -261,10 +280,16 @@ class JobParser:
 
         if jobs:
             logger.info("Found %d jobs on %s (%d already found by another search)", len(jobs), netloc, repeated)
+            return jobs
+        title = await self._title(page)
+        if _is_challenge(title or "", html_content):
+            # A bot check the wait did not get past: the board turned us away this time, its
+            # parser is fine — the day's message says "blocked", not "broken" (08.12.2026).
+            self._count(listeners, "blocked")
         elif first:
             # A source that suddenly gives nothing is a broken selector or a block,
             # and silence in the logs is how it stayed unnoticed for weeks.
-            logger.warning("Found 0 jobs on %s (page title %r)", netloc, await self._title(page))
+            logger.warning("Found 0 jobs on %s (page title %r)", netloc, title)
         return jobs
 
     async def _parse_windowed(self, page: Page, listeners: BaseListeners, url: str, window_s: int, via: str) -> int:

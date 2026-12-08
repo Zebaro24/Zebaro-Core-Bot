@@ -399,11 +399,12 @@ the moment of decision** (the button press), and the market by vacancies of the 
   "silent_sources": ["No Fluff Jobs"],
   "sources": {
     "days_recorded": 7,
-    "platforms": [{"platform": "Dou", "searches": 273, "cards": 610, "views": 5400, "failed": 0, "skipped": 0,
-                   "new": 83, "repeats": 0, "filtered_out": 66, "surfaced": 17}],
+    "platforms": [{"platform": "Dou", "searches": 273, "cards": 610, "views": 5400, "failed": 0, "blocked": 0,
+                   "skipped": 0, "new": 83, "repeats": 0, "filtered_out": 66, "surfaced": 17}],
     "cards": 1150, "views": 9800, "new": 203, "filtered_out": 171, "reasons": {"senior": 26, "...": 0},
     "by_tier": {"top": 1, "sent": 15, "review": 16},
-    "broken": ["No Fluff Jobs"], "not_searched": ["Work.ua", "Robota.ua"], "skipped": ["LinkedIn", "Work.ua", "Robota.ua"]
+    "broken": ["No Fluff Jobs"], "blocked": ["Work.ua"], "not_searched": ["Robota.ua"],
+    "skipped": ["LinkedIn", "Robota.ua"]
   }
 }
 ```
@@ -440,16 +441,18 @@ the moment of decision** (the button press), and the market by vacancies of the 
   `filters` — the bot's new rule, not the market), `competition`;
   owner — `platform_gap`, `tiers`, `main_gap`, `filter_miss`, `speed`, `backlog`,
   `dead_search`, `trend`.
-- `silent_sources` — platforms the bot opened that showed not a single card in the period (broken
-  parsing or a block): `sources.broken`. A period with no recorded runs (before 26.11.2026) falls
+- `silent_sources` — platforms the bot opened that showed not a single card in the period and were
+  not turned away by a bot check (broken parsing): `sources.broken`. A period with no recorded runs (before 26.11.2026) falls
   back to "searched, no vacancy stored", which cannot tell a board skipped for the home PC.
 - `sources` — the boards as the hourly runs saw them, summed over the recorded days
   (`days_recorded`; `null` when none): per platform `searches` opened, `cards` — distinct cards on their
   list pages over the period (a card every hourly run sees counts once; the sum when a day of the
   period was recorded without card ids, before 03.12.2026), `views` — the cards on the list pages
-  summed over the runs (known ones included), `failed` pages, `skipped` searches (home PC off), and the period's stored
-  vacancies `new` / `filtered_out` / `surfaced`; `not_searched` — boards whose every search waited
-  for the home PC: not searched, **not** broken.
+  summed over the runs (known ones included), `failed` pages, `blocked` pages (a bot check stayed in
+  place of the list — since 08.12.2026; absent on older days, read as 0), `skipped` searches (the home
+  PC did not answer), and the period's stored vacancies `new` / `filtered_out` / `surfaced`;
+  `blocked` — boards a bot check turned away at least once: a block, **not** broken;
+  `not_searched` — boards whose every search waited for the home PC: not searched, **not** broken.
 - Shares are from 0 to 1. A number with too little data behind it is `null`.
 - The database is unavailable → `503 storage_unavailable` (not zeros).
 

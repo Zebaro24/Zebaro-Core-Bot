@@ -160,7 +160,7 @@ async def test_the_runs_of_a_day_add_up_per_board(sql_db):
     assert day is not None
     assert (day["runs"], day["home_down"], day["last_run"]) == (2, 1, "13:05")
     assert day["platforms"]["Dou"]["cards"] == 118
-    assert day["platforms"]["Work.ua"] == {"searches": 3, "cards": 20, "failed": 0, "skipped": 3}
+    assert day["platforms"]["Work.ua"] == {"searches": 3, "cards": 20, "failed": 0, "blocked": 0, "skipped": 3}
 
 
 @pytest.mark.asyncio
@@ -260,7 +260,7 @@ async def test_the_period_sums_the_recorded_days(sql_db):
 
     assert sources["days_recorded"] == 2
     assert sources["platforms"][0] == {
-        "platform": "Dou", "searches": 6, "cards": 100, "views": 100, "failed": 0, "skipped": 0,
+        "platform": "Dou", "searches": 6, "cards": 100, "views": 100, "failed": 0, "blocked": 0, "skipped": 0,
         "new": 1, "repeats": 0, "filtered_out": 1, "surfaced": 0,
     }  # fmt: skip
     assert sources["broken"] == [] and sources["not_searched"] == ["Work.ua"]
@@ -280,3 +280,66 @@ async def test_the_parser_counts_cards_and_failed_pages_per_board(mocker):
     await job_parser._parse_search_page(MagicMock(), LinkedInListeners(), "u", "u", "")
 
     assert job_parser.counts["LinkedIn"]["cards"] == 7 and job_parser.counts["LinkedIn"]["failed"] == 1
+
+
+# --- a bot check is a block, not a broken parser; one dropped connection is one page (08.12.2026) ---
+
+
+@pytest.mark.asyncio
+async def test_a_list_left_behind_a_bot_check_counts_as_blocked(mocker):
+    from app.modules.jobs.collect import parser as parser_module
+    from app.modules.jobs.collect.listeners.work_ua import WorkUAListeners
+
+    job_parser = parser_module.JobParser([], MagicMock())
+    challenge = "<html><head><title>Трохи зачекайте…</title></head><body></body></html>"
+    mocker.patch.object(job_parser, "_get_page_content", AsyncMock(return_value=challenge))
+    page = MagicMock(title=AsyncMock(return_value="Трохи зачекайте…"))
+
+    assert await job_parser._parse_search_page(page, WorkUAListeners(), "u", "u", "") == []
+    assert job_parser.counts["Work.ua"]["blocked"] == 1 and job_parser.counts["Work.ua"]["cards"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_board_is_not_a_broken_one(sql_db):
+    from app.modules.jobs.collect.runs import day_stats, record_run
+
+    await record_run(
+        _run(Dou={"searches": 3, "cards": 60}, Work_ua={"searches": 3, "blocked": 3}, No_Fluff_Jobs={"searches": 2}),
+        browser_down=False, home_down=False, now=datetime(2026, 12, 8, 14, 50),
+    )  # fmt: skip
+
+    stats = await day_stats("2026-12-08")
+    assert stats is not None
+    assert stats["broken"] == ["No Fluff Jobs"] and stats["blocked"] == ["Work.ua"]
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_connection_lets_the_tab_settle_and_tries_once_more():
+    from playwright.async_api import Error as PlaywrightError
+
+    from app.modules.jobs.collect.parser import JobParser
+
+    response = MagicMock(status=200)
+    page = MagicMock(
+        goto=AsyncMock(side_effect=[PlaywrightError("Page.goto: net::ERR_CONNECTION_CLOSED"), response]),
+        wait_for_load_state=AsyncMock(side_effect=PlaywrightError("still navigating")),
+    )
+
+    assert await JobParser._goto(page, "https://jobs.dou.ua/vacancies/") is response
+    assert page.goto.await_count == 2
+    page.wait_for_load_state.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_second_failure_is_the_page_failing():
+    from playwright.async_api import Error as PlaywrightError
+
+    from app.modules.jobs.collect.parser import JobParser
+
+    page = MagicMock(
+        goto=AsyncMock(side_effect=PlaywrightError("net::ERR_CONNECTION_CLOSED")), wait_for_load_state=AsyncMock()
+    )
+
+    with pytest.raises(PlaywrightError):
+        await JobParser._goto(page, "https://jobs.dou.ua/vacancies/")
+    assert page.goto.await_count == 2
