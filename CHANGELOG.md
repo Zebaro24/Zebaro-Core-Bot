@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.38.1 — 2026-12-08
+
 - **A board behind a bot check is a block, not a broken parser**: when Cloudflare keeps the list
   closed (Work.ua through the home PC), the day's message says "🛡 Не пустила проверка Cloudflare:
   Work.ua 3 — парсер цел, это блок" instead of "❗ … похоже, сломался парсер или блокируют"; the
