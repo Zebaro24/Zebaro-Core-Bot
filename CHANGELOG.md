@@ -11,6 +11,18 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **`/tuya` (or `/home`) is one card, not three messages**: the sensors, a table of the lights — on or
+  off, brightness, what each does (the bedside lamp's zones too) — and a button per light that switches
+  it, with "💡 Включить всё" / "🌑 Выключить всё". "⌚ На часах" turns the same message into the choice of
+  what the watch shows (🙈 hide, ⭐ the first sensor); "🔑 Вход" into the sign-in. Every tap edits the
+  card in place.
+- **The sign-in, step by step**: the bot asks for the User Code, sends the QR and, once scanned, puts
+  the home card in its place; the lamps' zones take the account's address and the mailed code, with
+  "📨 Код на …" to ask again without typing. Answers and questions are cleaned up behind it. The text
+  forms (`/tuya <code>`, `/tuya mail …`, `/tuya off`) are gone — the buttons do it all.
+- **The bedside lamp switched as a whole shows it at once**: switched off from the list, its zones read
+  dark on the watch straight away instead of after the cloud catches up.
+
 ## v0.37.0 — 2026-12-08
 
 - **The bedside lamp by zones on the watch**: the dome, the sides and the white light down each switch
