@@ -4,21 +4,32 @@
 Nothing is listed by hand: the devices are whatever the linked Smart Life account has (bulbs, strips,
 temperature/humidity sensors), so a new bulb shows up by itself. Each device's codes and ranges come
 from its own specification (`bright_value_v2` 10–1000 on one bulb, `bright_value` 25–255 on another;
-a sensor's temperature in tenths) — read once per device and kept.
+a colour's saturation and value 0–1000 or 0–255; a sensor's temperature in tenths) — read once per
+device and kept.
 
-"All" is a light made here: every light at once. Whether Tuya's cloud sees the groups made in the
-Smart Life app is not documented, so the group is not taken from there.
+A light has modes (`work_mode`): white — with its warmth when it has `temp_value` — colour, a scene. On
+a lamp with zones the mode picks the zone (the bedside lamp, 07.12.2026: white = the warm/cold light
+down, colour = the RGB dome, scene = the addressable sides turning). The cloud knows one light per
+device: zones are not separate devices.
+
+"All" is a light made here: every reachable light at once. Whether Tuya's cloud sees the groups made
+in the Smart Life app is not documented, so the group is not taken from there.
 
 A read is kept CACHE_S seconds: the watch asks often, and the devices of every home come with their
-status (one call for the homes, one per home). Nothing here knows HTTP routes.
+status (one call for the homes, one per home). A command is applied to what was read at once and
+held over the cloud's answers for SENT_HOLD_S: Tuya's cloud reports a change seconds after it, and a
+read straight after a tap showed the old state. The owner hides devices from the watch and picks its
+sensor in /tuya (kv `tuya_watch`). Nothing here knows HTTP routes.
 """
 
+import asyncio
 import json
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core import sql
 from app.modules.tuya import client as tuya_client
 from app.modules.tuya.client import TuyaClient, TuyaError
 
@@ -29,6 +40,10 @@ LIGHTS = {"dj": "bulb", "xdd": "bulb", "fwd": "bulb", "dd": "strip", "dc": "stri
 SENSORS = {"wsdcg"}
 ALL = "all"
 CACHE_S = 15
+SENT_HOLD_S = 20
+# The modes the watch speaks of, as Tuya names them.
+MODES = ("white", "colour", "scene", "music")
+PREFS_KEY = "tuya_watch"
 
 
 class UnknownLight(Exception):
@@ -43,8 +58,14 @@ class Spec:
     bright: str | None = None
     bright_min: int = 10
     bright_max: int = 1000
+    warm: str | None = None
+    warm_min: int = 0
+    warm_max: int = 1000
     colour: str | None = None
+    colour_s_max: int = 1000
+    colour_v_max: int = 1000
     mode: str | None = None
+    modes: list[str] = field(default_factory=list)
     temp: str | None = None
     temp_scale: int = 1
     humidity: str | None = None
@@ -66,10 +87,18 @@ def _first(codes: set[str], *choices: str) -> str | None:
     return next((c for c in choices if c in codes), None)
 
 
+def _range(items: dict[str, dict[str, Any]], code: str, default: tuple[int, int]) -> tuple[int, int]:
+    values = items.get(code, {})
+    try:
+        return int(values.get("min", default[0])), int(values.get("max", default[1]))
+    except (TypeError, ValueError):
+        return default
+
+
 def spec_of(spec: dict[str, Any] | None, status: list[dict[str, Any]]) -> Spec:
     """A device's Spec from its specification (functions + status), or from its status codes alone
     with the usual ranges when the specification could not be read."""
-    items = {}
+    items: dict[str, dict[str, Any]] = {}
     for item in [*(spec or {}).get("status", []), *(spec or {}).get("functions", [])]:
         items[item.get("code")] = _values(item)
     codes = set(items) | {s.get("code") for s in status}
@@ -77,14 +106,24 @@ def spec_of(spec: dict[str, Any] | None, status: list[dict[str, Any]]) -> Spec:
     s.switch = _first(s.codes, "switch_led", "switch", "switch_1")
     s.bright = _first(s.codes, "bright_value_v2", "bright_value")
     if s.bright:
-        default = (10, 1000) if s.bright.endswith("_v2") else (25, 255)
-        s.bright_min = int(items.get(s.bright, {}).get("min", default[0]))
-        s.bright_max = int(items.get(s.bright, {}).get("max", default[1]))
+        s.bright_min, s.bright_max = _range(items, s.bright, (10, 1000) if s.bright.endswith("_v2") else (25, 255))
+    s.warm = _first(s.codes, "temp_value_v2", "temp_value")
+    if s.warm:
+        s.warm_min, s.warm_max = _range(items, s.warm, (0, 1000) if s.warm.endswith("_v2") else (0, 255))
     s.colour = _first(s.codes, "colour_data_v2", "colour_data")
+    if s.colour:
+        # colour_data (v1) is 0–255 on old devices and 0–1000 on newer ones: the specification says.
+        default = 1000 if s.colour.endswith("_v2") else 255
+        ranges = items.get(s.colour, {})
+        s.colour_s_max = _range(ranges, "s", (0, default))[1] or default
+        s.colour_v_max = _range(ranges, "v", (0, default))[1] or default
     s.mode = _first(s.codes, "work_mode")
+    if s.mode:
+        declared = items.get(s.mode, {}).get("range") or []
+        s.modes = [m for m in MODES if m in declared] or [m for m in ("white", "colour") if m != "colour" or s.colour]
     s.temp = _first(s.codes, "va_temperature", "temp_current")
     s.temp_scale = int(items.get(s.temp, {}).get("scale", 1)) if s.temp else 1
-    s.humidity = _first(s.codes, "va_humidity", "humidity_value")
+    s.humidity = _first(s.codes, "va_humidity", "humidity_value", "humidity_current", "humidity")
     s.humidity_scale = int(items.get(s.humidity, {}).get("scale", 0)) if s.humidity else 0
     s.battery = _first(s.codes, "battery_percentage", "va_battery")
     return s
@@ -106,12 +145,34 @@ def _raw(percent: int, low: int, high: int) -> int:
     return round(low + (high - low) * max(1, min(100, percent)) / 100)
 
 
+async def prefs() -> dict[str, Any]:
+    """The owner's choices for the watch: `hidden` device ids, the `sensor` shown first."""
+    try:
+        return await sql.kv_get(PREFS_KEY) or {}
+    except Exception:
+        logger.warning("No watch preferences for the lights", exc_info=True)
+        return {}
+
+
+async def set_hidden(device_id: str, hidden: bool) -> None:
+    """Raises when the kv cannot be read: a fallback to nothing would wipe the other hidden ones."""
+    current = set((await sql.kv_get(PREFS_KEY) or {}).get("hidden") or [])
+    current = current | {device_id} if hidden else current - {device_id}
+    await sql.kv_merge(PREFS_KEY, {"hidden": sorted(current)})
+
+
+async def set_sensor(device_id: str) -> None:
+    await sql.kv_merge(PREFS_KEY, {"sensor": device_id})
+
+
 class Lights:
     def __init__(self, client: TuyaClient) -> None:
         self.client = client
         self._specs: dict[str, Spec] = {}
         self._read: list[dict[str, Any]] = []
         self._read_at = 0.0
+        # device id → code → (value sent, when): laid over the cloud's status until it catches up.
+        self._sent: dict[str, dict[str, tuple[Any, float]]] = {}
 
     async def _devices(self) -> list[dict[str, Any]]:
         """The devices of every home of the account, with their status; kept CACHE_S seconds."""
@@ -123,6 +184,18 @@ class Lights:
             devices.extend(found or [])
         self._read, self._read_at = devices, time.monotonic()
         return devices
+
+    def _status(self, device: dict[str, Any]) -> dict[str, Any]:
+        """The device's status as read, with what was sent to it lately laid over it."""
+        status = {item["code"]: item.get("value") for item in device.get("status") or []}
+        now = time.monotonic()
+        held = self._sent.get(device["id"], {})
+        for code, (value, at) in list(held.items()):
+            if now - at < SENT_HOLD_S:
+                status[code] = value
+            else:
+                del held[code]
+        return status
 
     async def _spec(self, device: dict[str, Any]) -> Spec:
         known = self._specs.get(device["id"])
@@ -140,15 +213,22 @@ class Lights:
 
     async def _light(self, device: dict[str, Any]) -> dict[str, Any]:
         s = await self._spec(device)
-        status = {item["code"]: item.get("value") for item in device.get("status") or []}
+        status = self._status(device)
         colour = _colour(status.get(s.colour)) if s.colour else None
-        in_colour = status.get(s.mode) == "colour" and colour is not None
+        mode = status.get(s.mode) if s.mode else None
+        in_colour = mode == "colour" and colour is not None
         if in_colour and colour:
-            bright = round(colour["v"] / 10)
+            bright: int | None = _percent(colour["v"], 0, s.colour_v_max)
+        elif mode in ("scene", "music"):
+            bright = None  # a scene keeps its own brightness
         elif s.bright and status.get(s.bright) is not None:
             bright = _percent(int(status[s.bright]), s.bright_min, s.bright_max)
         else:
             bright = None
+        warm = None
+        if s.warm and status.get(s.warm) is not None:
+            # Tuya's temperature runs from warm (min) to cold (max); the watch speaks of warmth.
+            warm = 100 - _percent(int(status[s.warm]), s.warm_min, s.warm_max)
         return {
             "id": device["id"],
             "name": device.get("name") or device["id"],
@@ -156,13 +236,19 @@ class Lights:
             "online": bool(device.get("online")),
             "on": bool(status.get(s.switch)) if s.switch else False,
             "bright": bright,
-            "colour": {"h": colour["h"], "s": round(colour["s"] / 10)} if in_colour and colour else None,
+            "colour": {"h": colour["h"], "s": _percent(colour["s"], 0, s.colour_s_max)}
+            if in_colour and colour
+            else None,
             "can_colour": s.colour is not None,
+            "mode": mode if mode in MODES else None,
+            "modes": s.modes,
+            "warm": warm,
+            "can_warm": s.warm is not None,
         }
 
     async def _sensor(self, device: dict[str, Any]) -> dict[str, Any]:
         s = await self._spec(device)
-        status = {item["code"]: item.get("value") for item in device.get("status") or []}
+        status = self._status(device)
 
         def scaled(code: str | None, scale: int) -> float | None:
             value = status.get(code) if code else None
@@ -177,61 +263,135 @@ class Lights:
             "battery": status.get(s.battery) if s.battery else None,
         }
 
-    async def read(self) -> dict[str, Any]:
-        """Sensors, then "all" and every light by name."""
-        devices = await self._devices()
+    async def read(self, everything: bool = False) -> dict[str, Any]:
+        """Sensors (the chosen one first), then "all" and every light by name — without those the
+        owner hid from the watch, unless `everything`."""
+        chosen = await prefs()
+        hidden = set() if everything else set(chosen.get("hidden") or [])
+        devices = [d for d in await self._devices() if d["id"] not in hidden]
         lights = [await self._light(d) for d in devices if d.get("category") in LIGHTS]
         lights.sort(key=lambda light: str(light["name"]).lower())
         sensors = [await self._sensor(d) for d in devices if d.get("category") in SENSORS]
+        sensors.sort(key=lambda sensor: sensor["id"] != chosen.get("sensor"))
+        reachable = [light for light in lights if light["online"]]
         everyone = {
             "id": ALL,
             "name": ALL,
             "kind": ALL,
-            "online": any(light["online"] for light in lights),
-            "on": any(light["on"] for light in lights),
+            "online": bool(reachable),
+            "on": any(light["on"] for light in reachable),
             "bright": None,
             "colour": None,
-            "can_colour": any(light["can_colour"] for light in lights),
+            "can_colour": any(light["can_colour"] for light in reachable),
+            "mode": None,
+            "modes": [m for m in ("white", "colour") if any(m in light["modes"] for light in reachable)],
+            "warm": None,
+            "can_warm": any(light["can_warm"] for light in reachable),
         }
         return {"sensors": sensors, "lights": ([everyone] if len(lights) > 1 else []) + lights}
 
-    async def _commands(self, device: dict[str, Any], on: bool | None, bright: int | None,
-                        colour: dict[str, int] | None, white: bool) -> list[dict[str, Any]]:  # fmt: skip
+    async def devices(self) -> list[dict[str, Any]]:
+        """Every light and sensor, hidden ones too, with what /tuya shows of each."""
+        chosen = await prefs()
+        hidden = set(chosen.get("hidden") or [])
+        out = []
+        for d in await self._devices():
+            if d.get("category") not in LIGHTS and d.get("category") not in SENSORS:
+                continue
+            s = await self._spec(d)
+            out.append({
+                "id": d["id"],
+                "name": d.get("name") or d["id"],
+                "sensor": d.get("category") in SENSORS,
+                "product": d.get("product_name") or "",
+                "online": bool(d.get("online")),
+                "hidden": d["id"] in hidden,
+                "main": d["id"] == chosen.get("sensor"),
+                "modes": s.modes,
+                "can_warm": s.warm is not None,
+                "can_colour": s.colour is not None,
+            })  # fmt: skip
+        out.sort(key=lambda x: (not x["sensor"], str(x["name"]).lower()))
+        return out
+
+    async def _commands(self, device: dict[str, Any], change: dict[str, Any]) -> list[dict[str, Any]]:
         s = await self._spec(device)
-        status = {item["code"]: item.get("value") for item in device.get("status") or []}
+        status = self._status(device)
+        on, bright, colour, white = change.get("on"), change.get("bright"), change.get("colour"), change.get("white")
+        warm, mode = change.get("warm"), change.get("mode")
         commands: list[dict[str, Any]] = []
         if on is not None and s.switch:
             commands.append({"code": s.switch, "value": on})
+        current = _colour(status.get(s.colour)) if s.colour else None
         if colour is not None and s.colour:
             # Its brightness kept: the colour's own `v` is the brightness in colour mode.
-            current = _colour(status.get(s.colour))
-            level = bright if bright is not None else round(current["v"] / 10) if current else 100
-            value = {"h": colour["h"] % 360, "s": max(0, min(100, colour["s"])) * 10, "v": max(10, level * 10)}
+            level = bright if bright is not None else _percent(current["v"], 0, s.colour_v_max) if current else 100
+            value = {
+                "h": colour["h"] % 360,
+                "s": round(max(0, min(100, colour["s"])) * s.colour_s_max / 100),
+                "v": max(round(s.colour_v_max / 100), round(level * s.colour_v_max / 100)),
+            }
             if s.mode:
                 commands.append({"code": s.mode, "value": "colour"})
             commands.append({"code": s.colour, "value": json.dumps(value)})
-        elif bright is not None:
-            if status.get(s.mode) == "colour" and s.colour and not white:
-                current = _colour(status.get(s.colour)) or {"h": 0, "s": 0, "v": 1000}
-                commands.append({"code": s.colour, "value": json.dumps({**current, "v": max(10, bright * 10)})})
-            elif s.bright:
-                commands.append({"code": s.bright, "value": _raw(bright, s.bright_min, s.bright_max)})
-        if white and s.mode:
-            commands.append({"code": s.mode, "value": "white"})
+        else:
+            # The mode goes first: some firmware ignores a white's warmth sent while still in colour.
+            if warm is not None and s.warm:
+                white = True
+            if white and s.mode:
+                commands.append({"code": s.mode, "value": "white"})
+            elif mode and s.mode and mode in s.modes:
+                commands.append({"code": s.mode, "value": mode})
+            if warm is not None and s.warm:
+                # warm 100 → Tuya's min (warm), 0 → its max (cold).
+                raw = round(s.warm_min + (s.warm_max - s.warm_min) * (100 - max(0, min(100, warm))) / 100)
+                commands.append({"code": s.warm, "value": raw})
+            effective = "white" if white else mode or (status.get(s.mode) if s.mode else None)
+            # A scene keeps its own brightness: bright_value would throw most lamps back to white.
+            if bright is not None and effective not in ("scene", "music"):
+                if effective == "colour" and s.colour:
+                    base = current or {"h": 0, "s": 0, "v": s.colour_v_max}
+                    v = max(round(s.colour_v_max / 100), round(bright * s.colour_v_max / 100))
+                    commands.append({"code": s.colour, "value": json.dumps({**base, "v": v})})
+                elif s.bright:
+                    commands.append({"code": s.bright, "value": _raw(bright, s.bright_min, s.bright_max)})
         return commands
 
+    async def _send(self, device: dict[str, Any], change: dict[str, Any]) -> None:
+        commands = await self._commands(device, change)
+        if not commands:
+            return
+        await self.client.call("POST", f"/v1.1/m/thing/{device['id']}/commands", body={"commands": commands})
+        held = self._sent.setdefault(device["id"], {})
+        for c in commands:
+            held[c["code"]] = (c["value"], time.monotonic())
+
     async def set(self, light_id: str, *, on: bool | None = None, bright: int | None = None,
-                  colour: dict[str, int] | None = None, white: bool = False) -> dict[str, Any]:  # fmt: skip
-        """Switch one light, or every one ("all"); answer the lights as read() does, read again."""
+                  colour: dict[str, int] | None = None, white: bool = False, warm: int | None = None,
+                  mode: str | None = None) -> dict[str, Any]:  # fmt: skip
+        """Switch one light, or every reachable one ("all"); answer the lights as read() does, with
+        what was just sent already in it. "All" goes on when one light fails: it fails only when every
+        light did."""
         devices = [d for d in await self._devices() if d.get("category") in LIGHTS]
-        targets = devices if light_id == ALL else [d for d in devices if d["id"] == light_id]
+        if light_id == ALL:
+            hidden = set((await prefs()).get("hidden") or [])
+            targets = [d for d in devices if d["id"] not in hidden]
+        else:
+            targets = [d for d in devices if d["id"] == light_id]
         if not targets:
             raise UnknownLight(light_id)
-        for device in targets:
-            commands = await self._commands(device, on, bright, colour, white)
-            if commands:
-                await self.client.call("POST", f"/v1.1/m/thing/{device['id']}/commands", body={"commands": commands})
-        self._read_at = 0.0  # what was just sent is read back, not the cache
+        change = {"on": on, "bright": bright, "colour": colour, "white": white, "warm": warm, "mode": mode}
+        if light_id != ALL:
+            await self._send(targets[0], change)
+            return await self.read()
+        reachable = [d for d in targets if d.get("online")] or targets
+        results = await asyncio.gather(*(self._send(d, change) for d in reachable), return_exceptions=True)
+        failed = [r for r in results if isinstance(r, BaseException)]
+        for device, result in zip(reachable, results, strict=True):
+            if isinstance(result, BaseException):
+                logger.warning("All lights: %s refused (%s)", device.get("name"), result)
+        if failed and len(failed) == len(reachable):
+            raise failed[0]
         return await self.read()
 
 

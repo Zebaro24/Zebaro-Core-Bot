@@ -318,6 +318,10 @@ async def test_the_day_and_what_waits_for_the_owner(sql_db):
     assert day["waiting"] == {"hot": 2, "review": 1}
     today = day["today"]
     assert (today["runs"], today["hot"], today["review"], today["filtered"], today["down"]) == (1, 3, 1, 1, None)
+    # Two weeks, today last: the four 🔥 found in them (not the 👀, not the filtered); no answer yet.
+    chart = day["chart"]
+    assert [len(v) for v in chart.values()] == [14, 14, 14]
+    assert sum(chart["hot"]) == 4 and sum(chart["answers"]) == 0
 
     funnel = await jobs.stats(7)
     assert (funnel["days"], funnel["found"], funnel["filtered"], funnel["applied"]) == (7, 5, 1, 1)
@@ -367,7 +371,12 @@ async def test_lights_pass_the_change_on_and_refuse_a_bad_one(call, mocker):
     assert (await call("GET", "/watch/lights")).json() == {"sensors": [], "lights": []}
     ok = await call("POST", "/watch/lights/b1", content=b'{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}}')
     assert ok.status_code == 200
-    fake.set.assert_awaited_once_with("b1", on=True, bright=40, colour={"h": 120, "s": 50}, white=False)
+    fake.set.assert_awaited_once_with(
+        "b1", on=True, bright=40, colour={"h": 120, "s": 50}, white=False, warm=None, mode=None
+    )
+    await call("POST", "/watch/lights/b1", content=b'{"warm": 70, "mode": "scene"}')
+    assert fake.set.await_args.kwargs["warm"] == 70 and fake.set.await_args.kwargs["mode"] == "scene"
+    assert (await call("POST", "/watch/lights/b1", content=b'{"mode": "disco"}')).status_code == 422
 
     assert (await call("POST", "/watch/lights/b1", content=b'{"bright": 0}')).status_code == 422
     fake.set.side_effect = route.tuya.UnknownLight("x")

@@ -6,7 +6,7 @@ vacancy the bot sent him (🔥 or 👀) and he has not decided — found in the 
 older one left alone is one he let go (the 👀 are a side list, 16.11.2026). Nothing here knows HTTP.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_
@@ -18,6 +18,9 @@ from app.modules.jobs.report.query import Filters, status_condition
 from app.modules.jobs.store import J
 
 WAITING_DAYS = 7
+CHART_DAYS = 14
+# An employer's answer on the chart: a reply, an interview, an offer (a refusal is not good news).
+ANSWERS = ("reply", "interview", "offer")
 HOT = ("top", "sent")
 REVIEW = "review"
 # "All time" for the funnel: before the first vacancy the bot stored.
@@ -68,8 +71,34 @@ async def today() -> dict[str, Any]:
     }
 
 
+def _local_day(at: datetime) -> date:
+    """The owner's day of a stored time (naive UTC, as the vacancies keep it)."""
+    aware = at if at.tzinfo else at.replace(tzinfo=UTC)
+    return aware.astimezone().date()  # the process's clock is the owner's (TZ)
+
+
+async def chart() -> dict[str, list[int]]:
+    """The last CHART_DAYS of the owner's days, oldest first, today last: 🔥 vacancies sent (by when
+    found), applications made (when the status became applied), employers' answers (when they came)."""
+    today_ = datetime.now().date()
+    days = [today_ - timedelta(days=CHART_DAYS - 1 - i) for i in range(CHART_DAYS)]
+    since = datetime.utcnow() - timedelta(days=CHART_DAYS + 1)
+
+    def per_day(times: list[datetime | None]) -> list[int]:
+        counts = dict.fromkeys(days, 0)
+        for at in times:
+            if at is not None and (d := _local_day(at)) in counts:
+                counts[d] += 1
+        return [counts[d] for d in days]
+
+    hot = await store.values(J.found_at, and_(J.found_at >= since, store.in_(J.moderation, HOT)))
+    applied = await store.values(J.status_updated_at, and_(J.status_updated_at >= since, J.user_status == "applied"))
+    answers = await store.values(J.outcome_at, and_(J.outcome_at >= since, store.in_(J.outcome, ANSWERS)))
+    return {"hot": per_day(hot), "applied": per_day(applied), "answers": per_day(answers)}
+
+
 async def day() -> dict[str, Any]:
-    return {"today": await today(), "waiting": await waiting()}
+    return {"today": await today(), "waiting": await waiting(), "chart": await chart()}
 
 
 async def stats(days: int) -> dict[str, Any]:

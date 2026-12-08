@@ -1,6 +1,8 @@
-"""/tuya — the bot's sign-in to the owner's Smart Life (the lights on the watch): status, QR, sign-out.
+"""/tuya — the bot's sign-in to the owner's Smart Life (the lights on the watch): status, QR, sign-out,
+and which devices the watch shows.
 
-`/tuya` shows the state; `/tuya <User Code>` sends the QR and waits for the scan in the background;
+`/tuya` shows the state and the devices, a button each to show or hide one on the watch (⭐ — the
+sensor it shows first); `/tuya <User Code>` sends the QR and waits for the scan in the background;
 `/tuya off` signs out.
 """
 
@@ -12,24 +14,27 @@ import segno
 from aiogram import Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BufferedInputFile, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from app.interfaces.tg.middlewares.admin import AdminMiddleware
 from app.modules.tuya import client, lights
 from app.modules.tuya.client import TuyaError
 from app.modules.tuya.tg.formatters import (
     HOW,
+    format_devices,
     format_linked,
     format_refused,
     format_scan,
     format_signed_out,
     format_timeout,
 )
+from app.modules.tuya.tg.keyboards import TuyaMain, TuyaShow, devices_keyboard
 
 logger = logging.getLogger("tg.handlers.admin.tuya")
 
 router = Router()
 router.message.middleware(AdminMiddleware())
+router.callback_query.middleware(AdminMiddleware())
 
 # The waits under way: a task with no reference may be collected before it ends.
 _waiting: set[asyncio.Task[None]] = set()
@@ -48,10 +53,54 @@ async def _status(message: Message) -> None:
         return
     found = await lights.lights()
     try:
-        read = await found.read() if found else None
+        read = await found.read(everything=True) if found else None
         await message.answer(format_linked(session, read))
+        if found:
+            devices = await found.devices()
+            await message.answer(format_devices(devices), reply_markup=devices_keyboard(devices))
     except TuyaError as e:
         await message.answer(format_linked(session, None, str(e)))
+
+
+async def _redraw(call: CallbackQuery) -> None:
+    """The devices message again, after a choice."""
+    found = await lights.lights()
+    if found is None or not isinstance(call.message, Message):
+        await call.answer("Smart Life не подключён", show_alert=True)
+        return
+    try:
+        devices = await found.devices()
+    except TuyaError as e:
+        await call.answer(f"Tuya не отвечает: {e}", show_alert=True)
+        return
+    await call.answer()
+    try:
+        await call.message.edit_text(format_devices(devices), reply_markup=devices_keyboard(devices))
+    except TelegramAPIError as e:
+        logger.warning("Could not redraw the Tuya devices: %s", e)
+
+
+@router.callback_query(TuyaShow.filter())
+async def tuya_show(call: CallbackQuery, callback_data: TuyaShow) -> None:
+    try:
+        hidden = set((await lights.prefs()).get("hidden") or [])
+        await lights.set_hidden(callback_data.device, callback_data.device not in hidden)
+    except Exception:
+        logger.exception("Could not show or hide a Tuya device")
+        await call.answer("Не сохранилось: база недоступна", show_alert=True)
+        return
+    await _redraw(call)
+
+
+@router.callback_query(TuyaMain.filter())
+async def tuya_main(call: CallbackQuery, callback_data: TuyaMain) -> None:
+    try:
+        await lights.set_sensor(callback_data.device)
+    except Exception:
+        logger.exception("Could not choose the main Tuya sensor")
+        await call.answer("Не сохранилось: база недоступна", show_alert=True)
+        return
+    await _redraw(call)
 
 
 async def _finish(photo: Message, user_code: str, qr_text: str) -> None:

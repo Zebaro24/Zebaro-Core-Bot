@@ -242,10 +242,10 @@ async def test_a_colour_switches_to_colour_mode_and_keeps_the_brightness():
 
     colour = {"code": "colour_data_v2", "value": json.dumps({"h": 120, "s": 500, "v": 500})}
     assert cloud.commands[0] == ("s1", [{"code": "work_mode", "value": "colour"}, colour])
-    # In colour mode the brightness is the colour's v.
+    # In colour mode the brightness is the colour's v — of the colour just sent, not the cloud's stale one.
     assert cloud.commands[1] == (
         "s1",
-        [{"code": "colour_data_v2", "value": json.dumps({"h": 240, "s": 1000, "v": 200})}],
+        [{"code": "colour_data_v2", "value": json.dumps({"h": 120, "s": 500, "v": 200})}],
     )
     assert cloud.commands[2] == ("b1", [{"code": "work_mode", "value": "white"}])
 
@@ -276,3 +276,115 @@ async def test_no_sign_in_no_lights(kv):
     first = await tuya.lights()
     assert first is not None and await tuya.lights() is first  # one per process, until forget()
     tuya.forget()
+
+
+# --- modes, warmth, old colour scales (the bedside lamp, 07.12.2026) --------------------------------
+
+LAMP = {"id": "l1", "name": "Прикроватная", "category": "dd", "online": True,
+        "status": _status(switch_led=True, work_mode="colour", bright_value=604, temp_value=0,
+                          colour_data=json.dumps({"h": 280, "s": 1000, "v": 30}))}  # fmt: skip
+OLD_RGB = {"id": "r1", "name": "Старая лента", "category": "dd", "online": True,
+           "status": _status(switch_led=True, work_mode="colour",
+                             colour_data=json.dumps({"h": 0, "s": 255, "v": 128}))}  # fmt: skip
+OFFLINE = {"id": "o1", "name": "Лампочка 1", "category": "dj", "online": False,
+           "status": _status(switch_led=True, bright_value_v2=200)}  # fmt: skip
+COLOUR_1000 = {"h": {"min": 0, "max": 360}, "s": {"min": 0, "max": 1000}, "v": {"min": 0, "max": 1000}}
+SPECS["l1"] = {
+    "functions": [
+        {"code": "work_mode", "type": "Enum", "values": json.dumps({"range": ["white", "colour", "scene", "music"]})},
+        {"code": "bright_value", "type": "Integer", "values": json.dumps({"min": 10, "max": 1000})},
+        {"code": "temp_value", "type": "Integer", "values": json.dumps({"min": 0, "max": 1000})},
+        {"code": "colour_data", "type": "Json", "values": json.dumps(COLOUR_1000)},
+    ],
+    "status": [],
+}
+SPECS["r1"] = _spec()  # colour_data with no ranges: the old 0–255
+SPECS["o1"] = _spec(bright_value_v2={"min": 10, "max": 1000})
+
+
+@pytest.mark.asyncio
+async def test_a_lamp_says_its_mode_modes_and_warmth():
+    lights, _ = _lights([LAMP, OLD_RGB])
+
+    lamp = next(x for x in (await lights.read())["lights"] if x["id"] == "l1")
+
+    assert lamp["mode"] == "colour" and lamp["modes"] == ["white", "colour", "scene", "music"]
+    assert lamp["bright"] == 3  # its colour's v 30 of 1000: the dome is dim
+    assert lamp["colour"] == {"h": 280, "s": 100}
+    assert lamp["can_warm"] and lamp["warm"] == 100  # temp_value 0 is Tuya's warmest
+    old = next(x for x in (await lights.read())["lights"] if x["id"] == "r1")
+    assert old["colour"] == {"h": 0, "s": 100} and old["bright"] == 50  # 255 and 128 of 255
+
+
+@pytest.mark.asyncio
+async def test_warmth_goes_to_white_and_a_mode_is_sent_as_is():
+    lights, cloud = _lights([LAMP, OLD_RGB])
+
+    await lights.set("l1", warm=25)
+    await lights.set("l1", mode="scene")
+    await lights.set("r1", colour={"h": 120, "s": 100}, bright=50)
+
+    assert cloud.commands[0] == ("l1", [{"code": "work_mode", "value": "white"}, {"code": "temp_value", "value": 750}])
+    assert cloud.commands[1] == ("l1", [{"code": "work_mode", "value": "scene"}])
+    # The old strip's colour in its own 0–255.
+    assert cloud.commands[2][1][-1] == {"code": "colour_data", "value": json.dumps({"h": 120, "s": 255, "v": 128})}
+
+
+@pytest.mark.asyncio
+async def test_what_was_sent_shows_at_once():
+    lights, _ = _lights([LAMP, OLD_RGB])
+
+    got = await lights.set("l1", on=False)
+
+    assert next(x for x in got["lights"] if x["id"] == "l1")["on"] is False  # the cloud still says on
+
+
+@pytest.mark.asyncio
+async def test_all_skips_the_unreachable_and_survives_one_refusal():
+    lights, cloud = _lights([BULB, OFFLINE, STRIP, LAMP])
+    real = cloud.call
+
+    async def flaky(method, path, query=None, body=None):
+        if path.endswith("/s1/commands"):
+            raise TuyaError(2008, "device offline")
+        return await real(method, path, query, body)
+
+    cloud.call = flaky  # type: ignore[method-assign]
+
+    got = await lights.set("all", on=False)
+
+    assert sorted(device for device, _ in cloud.commands) == ["b1", "l1"]  # not the offline one; s1 refused
+    assert "lights" in got
+    everyone = got["lights"][0]
+    assert everyone["id"] == "all" and everyone["online"]
+
+
+@pytest.mark.asyncio
+async def test_hidden_devices_stay_off_the_watch_and_the_chosen_sensor_comes_first(kv):
+    second = {**SENSOR, "id": "t2", "name": "Балкон"}
+    SPECS["t2"] = SPECS["t1"]
+    lights, _ = _lights([BULB, STRIP, SENSOR, second])
+
+    await tuya.set_hidden("s1", True)
+    await tuya.set_sensor("t2")
+    got = await lights.read()
+
+    assert [x["id"] for x in got["lights"]] == ["b1"]  # one light left: no "all"
+    assert [x["id"] for x in got["sensors"]] == ["t2", "t1"]
+    listed = await lights.devices()
+    assert {x["id"]: x["hidden"] for x in listed}["s1"] is True
+    assert [x["id"] for x in (await lights.read(everything=True))["lights"]] == ["all", "b1", "s1"]
+    await tuya.set_hidden("s1", False)
+    assert "s1" in [x["id"] for x in (await lights.read())["lights"]]
+
+
+@pytest.mark.asyncio
+async def test_a_scene_keeps_its_brightness_and_all_leaves_the_hidden_alone(kv):
+    lights, cloud = _lights([BULB, STRIP, LAMP])
+
+    await lights.set("l1", mode="scene", bright=40)
+    await tuya.set_hidden("s1", True)
+    await lights.set("all", on=True)
+
+    assert cloud.commands[0] == ("l1", [{"code": "work_mode", "value": "scene"}])
+    assert sorted(device for device, _ in cloud.commands[1:]) == ["b1", "l1"]

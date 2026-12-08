@@ -34,7 +34,9 @@ modules/
   speedtest/      SpeedTestManager (speed.cloudflare.com over httpx)
   tuya/           the owner's Smart Life devices through the Tuya cloud: client (Tuya's device-sharing SDK,
                   the Home Assistant sign-in: QR scanned in Smart Life, session in kv `tuya`), lights
-                  (every home's devices, each one's codes from its specification; "all"), tg/ (/tuya)
+                  (every home's devices, each one's codes, ranges and modes from its specification; "all";
+                  what was sent held over the cloud's late status; the watch's hidden devices and main
+                  sensor in kv `tuya_watch`), tg/ (/tuya: sign-in, the devices with show/hide buttons)
   watch/          the owner's watch: service (short dicts over docker's DockerManager, as the Telegram
                   Docker screen), jobs (the day and the funnel, over jobs' runs and report) + /watch/*
                   routes (lights through tuya/)

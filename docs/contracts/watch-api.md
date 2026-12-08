@@ -105,15 +105,18 @@ container in full, as `GET /watch/server/containers/{name}` gives it, after the 
 ```json
 {"today": {"runs": 5, "last_run": "14:10", "cards": 312, "new": 41, "filtered": 35, "hot": 3, "review": 3,
            "down": null, "broken": [], "skipped": []},
- "waiting": {"hot": 3, "review": 4}}
+ "waiting": {"hot": 3, "review": 4},
+ "chart": {"hot": [2, 4, 1, 0, 3, 5, 2, 6, 3, 1, 0, 4, 2, 3], "applied": [1, 2, 0, …], "answers": [0, 0, 1, …]}}
 ```
 
 `today` — the owner's day so far, the figures heading the 👀 message in Telegram: `cards` distinct cards
 seen, `new` stored, `filtered` turned down by the filter, `hot` / `review` sent as 🔥 / 👀, `last_run`
 local `HH:MM`. `down` — why the search itself failed: `browser` (down every run), `crash`, `boards` (none
 opened), or `null`; `broken` — boards whose pages loaded with no card; `skipped` — boards left for the
-home PC. Before the day's first run: `runs` 0 and zeros. `waiting` as in the glance. `503` — the
-database unreachable.
+home PC. Before the day's first run: `runs` 0 and zeros. `waiting` as in the glance. `chart` — the
+last 14 of the owner's days, oldest first, today last, a count per day: `hot` 🔥 vacancies (by when
+found), `applied` applications (when the status became applied), `answers` an employer's reply,
+interview or offer (when it came). `503` — the database unreachable.
 
 ## `GET /watch/jobs/stats?days=7` — the funnel of a period
 
@@ -130,21 +133,26 @@ applied. `503` — the database unreachable.
 
 The owner's Smart Life devices through the Tuya cloud (`app/modules/tuya`): whatever the account the
 bot is signed in to has (`/tuya` in Telegram, a QR scanned in Smart Life), every home, nothing listed by
-hand. A read is kept 15 s.
+hand — but the devices the owner hid in `/tuya`. A read is kept 15 s; a change just sent shows at once
+(held over the cloud's answers for 20 s, as the cloud reports a change seconds late).
 
 ```json
 {"sensors": [{"id": "bf31…", "name": "Датчик", "online": true, "temp": 22.4, "humidity": 48.0, "battery": 80}],
- "lights": [{"id": "all", "name": "all", "kind": "all", "online": true, "on": true, "bright": null, "colour": null, "can_colour": true},
-            {"id": "bf12…", "name": "Лента", "kind": "strip", "online": true, "on": true, "bright": 50,
-             "colour": {"h": 240, "s": 100}, "can_colour": true}]}
+ "lights": [{"id": "all", "name": "all", "kind": "all", "online": true, "on": true, "bright": null, "colour": null,
+             "can_colour": true, "mode": null, "modes": ["white", "colour"], "warm": null, "can_warm": true},
+            {"id": "bf12…", "name": "Прикроватная", "kind": "strip", "online": true, "on": true, "bright": 3,
+             "colour": {"h": 280, "s": 100}, "can_colour": true,
+             "mode": "colour", "modes": ["white", "colour", "scene", "music"], "warm": 100, "can_warm": true}]}
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `sensors[]` | temperature/humidity sensors (Tuya category `wsdcg`): `temp` °C, `humidity` %, `battery` % — each `null` when the device does not report it; a sleeping battery sensor reports its last values |
-| `lights[]` | `all` first when there are two or more lights — every light at once, made by the bot (`on`: any is on); then bulbs (`kind` `bulb`) and strips (`strip`) by name |
-| `bright` | 0–100, each device's own range mapped (in colour mode: the colour's brightness); `null` — unknown |
-| `colour` | `{h 0–360, s 0–100}` in colour mode, `null` in white; `can_colour` — the device takes a colour |
+| `sensors[]` | temperature/humidity sensors (Tuya category `wsdcg`): `temp` °C, `humidity` %, `battery` % — each `null` when the device does not report it; a sleeping battery sensor reports its last values. The one chosen in `/tuya` (⭐) first |
+| `lights[]` | `all` first when there are two or more lights — every reachable light at once, made by the bot (`on`: any reachable is on; `online`: any is reachable); then bulbs (`kind` `bulb`) and strips (`strip`) by name |
+| `bright` | 0–100, each device's own range mapped (in colour mode: the colour's brightness); `null` — unknown, or a scene's own |
+| `colour` | `{h 0–360, s 0–100}` in colour mode, `null` otherwise; `can_colour` — the device takes a colour |
+| `mode`, `modes` | the light's mode now — `white`, `colour`, `scene`, `music` or `null` — and those it has. On a lamp with zones the mode picks the zone (the bedside lamp: white — the light down, colour — the dome, scene — the sides turning) |
+| `warm`, `can_warm` | the white's warmth, 0 cold … 100 warm (`null` — the device has none) |
 
 `503` — the bot is not signed in to Smart Life; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
 refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
@@ -152,11 +160,16 @@ refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
 ## `POST /watch/lights/{id}` — switch one light, or `all`
 
 ```json
-{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}, "white": false}
+{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}, "white": false, "warm": 70, "mode": "scene"}
 ```
 
 Any field left out stays as it is: `on`; `bright` 1–100; `colour` switches to colour mode with that
-hue and saturation (its brightness kept unless `bright` is given); `white: true` back to white. The
-answer is `GET /watch/lights`, read again after the change. `404` — no such light (a sensor is not a
+hue and saturation (its brightness kept unless `bright` is given); `white: true` back to white; `warm`
+0–100 sets the white's warmth and switches to white (with a `colour` in the same body, the colour wins
+and `warm` is dropped); `mode` one of `white`, `colour`, `scene`, `music` (ignored by a device without
+it); in a scene or music mode `bright` is dropped — the scene keeps its own. `all` skips the lights the
+owner hid and those Smart Life cannot reach and goes on past one
+that refuses — it fails only when every one did. The answer is `GET /watch/lights`, with the change
+in it. `404` — no such light (a sensor is not a
 light); `422` — the body does not validate; `429` — more than 300 changes in an hour; `502` / `503` as
 above.

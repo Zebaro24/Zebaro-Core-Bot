@@ -30,6 +30,26 @@ def format_linked(session: dict[str, Any], read: dict[str, Any] | None, error: s
     return "\n".join(lines)
 
 
+MODE_NAMES = {"white": "белый", "colour": "цвет", "scene": "сцена", "music": "музыка"}
+
+
+def format_devices(devices: list[dict[str, Any]]) -> str:
+    """What the watch shows: each device, what it can, whether Smart Life reaches it now."""
+    lines = ["⌚ <b>Устройства на часах</b>", "Кнопка — показать или скрыть, ⭐ — главный датчик.\n"]
+    for d in devices:
+        name = html.escape(str(d["name"]))
+        where = "" if d["online"] else " · <i>нет связи</i>"
+        if d["sensor"]:
+            lines.append(f"🌡 <b>{name}</b>{' ⭐' if d['main'] else ''}{where}")
+            continue
+        can = [MODE_NAMES[m] for m in d["modes"] if m in MODE_NAMES] or (["цвет"] if d["can_colour"] else [])
+        if d["can_warm"]:
+            can.append("тёплый↔холодный")
+        product = f" <i>({html.escape(str(d['product']))})</i>" if d["product"] else ""
+        lines.append(f"💡 <b>{name}</b>{product}{where}\n    {', '.join(can) or 'вкл/выкл, яркость'}")
+    return "\n".join(lines)
+
+
 def format_timeout() -> str:
     return "⌛ Время вышло, вход не подтверждён. Ещё раз: <code>/tuya КОД</code>"
 

@@ -11,6 +11,16 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **Lights that behave on the watch**: a lamp's modes — white with its warmth (cold ↔ warm), colour, a
+  scene — come from the lamp itself, so the bedside lamp's warm light down, RGB dome and turning sides
+  are each reachable; colours and brightness use each lamp's own scale (old lamps count 0–255, not
+  0–1000, and came out wrong). A tap shows at once instead of the cloud's state from before it. "All"
+  skips lamps that are off the network and goes on past one that refuses, instead of failing whole.
+- **`/tuya` lists the devices**: a button each shows or hides it on the watch, ⭐ picks the sensor the
+  watch shows first; each lamp says what it can (modes, warmth).
+- **The watch's job screen gets two weeks as a chart**: 🔥 vacancies sent per day, the applications
+  made and the employers' answers.
+
 ## v0.35.0 — 2026-12-07
 
 - **Smart Life without keys**: the bot signs in to the owner's Smart Life account itself, the way

@@ -225,6 +225,12 @@ async def distinct(column: Any, where: ColumnElement[bool]) -> list[Any]:
         return list((await s.scalars(select(column).where(where).distinct())).all())
 
 
+async def values(column: Any, where: ColumnElement[bool]) -> list[Any]:
+    """Every value of `column` where `where` holds, repeats kept (one per vacancy)."""
+    async with sql.session() as s:
+        return list((await s.scalars(select(column).where(where))).all())
+
+
 async def count(where: ColumnElement[bool]) -> int:
     async with sql.session() as s:
         return int((await s.execute(select(func.count()).select_from(J).where(where))).scalar() or 0)

@@ -10,7 +10,7 @@ import logging
 import secrets
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -48,6 +48,9 @@ class LightBody(BaseModel):
     bright: int | None = Field(default=None, ge=1, le=100)
     colour: Colour | None = None
     white: bool = False
+    # 0 cold … 100 warm: the white's warmth (switches to white); a mode: white, colour, scene, music.
+    warm: int | None = Field(default=None, ge=0, le=100)
+    mode: Literal["white", "colour", "scene", "music"] | None = None
 
 
 class RestartBody(BaseModel):
@@ -206,6 +209,16 @@ async def lights_set(request: Request, light_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=429, detail="Too many light changes")
     colour = body.colour.model_dump() if body.colour else None
     try:
-        return await _tuya(lambda: found.set(light_id, on=body.on, bright=body.bright, colour=colour, white=body.white))
+        return await _tuya(
+            lambda: found.set(
+                light_id,
+                on=body.on,
+                bright=body.bright,
+                colour=colour,
+                white=body.white,
+                warm=body.warm,
+                mode=body.mode,
+            )
+        )
     except tuya.UnknownLight:
         raise HTTPException(status_code=404, detail=f"No light {light_id}") from None
