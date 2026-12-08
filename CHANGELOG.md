@@ -11,6 +11,15 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **A board behind a bot check is a block, not a broken parser**: when Cloudflare keeps the list
+  closed (Work.ua through the home PC), the day's message says "🛡 Не пустила проверка Cloudflare:
+  Work.ua 3 — парсер цел, это блок" instead of "❗ … похоже, сломался парсер или блокируют"; the
+  board no longer counts as silent in the digest nor lights the watch's alert. The Jobs API's digest
+  `sources` carries `blocked` per board and the list of blocked boards.
+- **One dropped connection no longer costs the whole run**: after a page fails to open, the browser
+  tab is let to settle and the page is tried once more. On 08.12 one `ERR_CONNECTION_CLOSED` on DOU
+  made every next search fail ("⚠️ Не открылись страницы: Djinni 7, Dou 3").
+
 ## v0.38.0 — 2026-12-08
 
 - **`/tuya` (or `/home`) is one card, not three messages**: the sensors, a table of the lights — on or
