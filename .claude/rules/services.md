@@ -38,7 +38,8 @@ modules/
                   what was sent held over the cloud's late status; the watch's hidden devices and main
                   sensor in kv `tuya_watch`; a lamp's zones by product in ZONES), app (the Smart Life
                   app's own API for DPs the sharing API lacks — the zones: code mailed, session in kv
-                  `tuya_app`), tg/ (/tuya: sign-in, /tuya mail, the devices with show/hide buttons)
+                  `tuya_app`), tg/ (/tuya = /home: one card edited in place — the lights, a tap switches
+                  one; the watch's devices; the sign-in step by step)
   watch/          the owner's watch: service (short dicts over docker's DockerManager, as the Telegram
                   Docker screen), jobs (the day and the funnel, over jobs' runs and report) + /watch/*
                   routes (lights through tuya/)

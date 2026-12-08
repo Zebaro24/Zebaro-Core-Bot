@@ -7,8 +7,8 @@ own (101–110), and that API refuses them (08.12.2026: every command shape answ
 API takes any DP by number, as the phone does; ioBroker.tuya (@tuyapi/cloud), aventproxy and
 tuya-rtsp-bridge use it the same way.
 
-Sign-in without a password: `/tuya mail <email>` has Smart Life mail a code, `/tuya mail <code>` trades
-it for a session (`sid`), kept in kv `tuya_app` with the data center it belongs to. A session Tuya no
+Sign-in without a password (/tuya → 🔑 Вход → зоны): Smart Life mails a code to the address, the code
+is traded for a session (`sid`), kept in kv `tuya_app` with the data center it belongs to. A session Tuya no
 longer takes (errors below) is dropped: the zones go quiet until the owner signs in again, the rest of
 the lights go on through client.py.
 
@@ -36,7 +36,7 @@ SECRET2 = "jfg5rs5kkmrj5mxahugvucrsvw43t48x"
 CERT = "0F:C3:61:99:9C:C0:C3:5B:A8:AC:A5:7D:AA:55:93:A2:0C:F5:57:27:70:2E:A8:5A:D7:B3:22:89:49:F8:88:FE"
 KV_KEY = "tuya_app"
 ENDPOINT = "https://a1.tuyaeu.com/api.json"
-# The phone's country code the account was made with (Austria); /tuya mail takes another.
+# The phone's country code the account was made with (Austria).
 COUNTRY = "43"
 TIMEOUT_S = 10
 # A read for the watch waits no longer: the zones are left out rather than the lights late.
@@ -124,6 +124,15 @@ async def session() -> dict[str, Any] | None:
     return stored if stored and stored.get("sid") else None
 
 
+async def last_email() -> str:
+    """The address a code went to last, signed in or not ("" when none): the sign-in offers it again."""
+    try:
+        stored = await sql.kv_get(KV_KEY) or {}
+    except Exception:
+        return ""
+    return str(stored.get("email") or "")
+
+
 async def send_code(email: str, country: str = COUNTRY) -> None:
     """Smart Life mails a sign-in code to the account's address."""
     await _call("thing.m.user.email.code.send", {"email": email, "countryCode": country, "type": 1})
@@ -135,7 +144,7 @@ async def sign_in(code: str) -> dict[str, Any]:
     """The mailed code for a session, kept; raises when no code was asked for or Tuya refuses it."""
     stored = await sql.kv_get(KV_KEY) or {}
     if not stored.get("email"):
-        raise AppError("no_email", "/tuya mail <email> first")
+        raise AppError("no_email", "ask for a code first")
     result = await _call(
         "thing.m.user.email.code.login",
         {"email": stored["email"], "code": code, "countryCode": stored.get("country") or COUNTRY},
@@ -168,7 +177,7 @@ async def publish(device_id: str, values: dict[str, Any]) -> None:
     """Set DPs by number; raises AppError when not signed in or refused."""
     s = await session()
     if s is None:
-        raise AppError("signed_out", "/tuya mail")
+        raise AppError("signed_out", "/tuya → 🔑 Вход → зоны")
     await _call(
         "tuya.m.device.dp.publish",
         {"devId": device_id, "gwId": device_id, "dps": values},

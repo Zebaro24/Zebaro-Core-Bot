@@ -3,7 +3,7 @@
 No cloud project and no keys: the owner signs in once with the Smart Life app.
 
     1. Smart Life → Me → Settings → Account and Security → User Code.
-    2. `/tuya <code>` in Telegram: `qr()` gives the QR, Smart Life scans it.
+    2. The code sent to the bot (/tuya → 🔑 Вход): `qr()` gives the QR, Smart Life scans it.
     3. `wait()` gets the session: its data center, the terminal and the token pair.
 
 The session is kept in kv `tuya`. Every call goes through the SDK's `CustomerApi`, which encrypts the

@@ -500,3 +500,42 @@ async def test_a_failing_app_read_leaves_the_lamp_plain_and_is_asked_once_a_whil
 
     assert "zones" not in next(x for x in first["lights"] if x["id"] == "l1")
     assert dps.await_count == 1  # the failure kept, not asked again on every read
+
+
+# --- /tuya: the one card ------------------------------------------------------------------------------
+
+from app.modules.tuya.tg import formatters as tuya_text  # noqa: E402
+from app.modules.tuya.tg import handlers as tuya_tg  # noqa: E402
+from app.modules.tuya.tg.keyboards import TuyaCallback, home_kb  # noqa: E402
+
+
+@pytest.mark.asyncio
+async def test_the_home_card_shows_every_light_and_a_button_switches_one(kv, mocker):
+    mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=dict(LAMP_DPS)))
+    lights, cloud = _lights([BULB, STRIP, ZONED, SENSOR])
+    mocker.patch.object(tuya_tg.lights, "lights", AsyncMock(return_value=lights))
+    await tuya.set_hidden("s1", True)
+
+    read = await lights.read(everything=True)
+    html = tuya_text.format_home({"username": "me"}, {"email": "a@b.c"}, read, {"s1"})
+    kb = home_kb(read, signed_in=True)
+
+    assert "горит 3 из 3" in html and "Лента 🙈" in html and "синий" in html
+    assert "купол ✓ · бока — · низ ✓" in html and "<b>22.4°</b> · 48%" in html
+    toggles = [
+        b for row in kb.inline_keyboard for b in row if TuyaCallback.unpack(str(b.callback_data)).action == "toggle"
+    ]
+    assert [b.text for b in toggles] == ["🟢 Лампа кухня", "🟢 Лента", "🟢 Прикроватная"]
+    assert any(b.text == "🌑 Выключить всё" for row in kb.inline_keyboard for b in row)
+
+    said = await tuya_tg._switch("b1", "")
+    assert said == "🌑 Лампа кухня: выключен"
+    assert cloud.commands[-1][0] == "b1"
+
+
+def test_the_card_asks_to_sign_in_when_not_signed_in():
+    html = tuya_text.format_home(None, None, None, set())
+    kb = home_kb(None, signed_in=False)
+
+    assert "не подключён" in html
+    assert [TuyaCallback.unpack(str(b.callback_data)).action for row in kb.inline_keyboard for b in row] == ["signin"]
