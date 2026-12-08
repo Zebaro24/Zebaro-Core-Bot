@@ -433,6 +433,19 @@ async def test_a_zone_change_goes_to_the_app_by_dp_and_shows_at_once(mocker):
 
 
 @pytest.mark.asyncio
+async def test_a_zoned_lamp_switched_whole_shows_its_zones_dark_at_once(mocker):
+    mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=dict(LAMP_DPS)))
+    lights, cloud = _lights([ZONED])
+
+    got = await lights.set("l1", on=False)  # the app still reads it on
+
+    lamp = next(x for x in got["lights"] if x["id"] == "l1")
+    assert cloud.commands  # the whole lamp through the sharing API
+    assert lamp["on"] is False
+    assert [z["on"] for z in lamp["zones"]] == [False, False, False]
+
+
+@pytest.mark.asyncio
 async def test_without_the_app_the_lamp_is_plain_and_a_zone_is_refused(mocker):
     mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=None))
     mocker.patch.object(tuya.tuya_app, "publish", AsyncMock(side_effect=tuya_app.AppError("signed_out", "")))

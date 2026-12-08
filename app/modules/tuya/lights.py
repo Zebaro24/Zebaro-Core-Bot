@@ -172,10 +172,12 @@ def _to_hex(colour: dict[str, int]) -> str:
 
 
 def _zones(layout: dict[str, Any], dps: dict[str, Any]) -> list[dict[str, Any]]:
-    """The zones of a lamp as the watch reads them, from its raw DPs."""
+    """The zones of a lamp as the watch reads them, from its raw DPs: a zone is lit only while the
+    lamp's own switch is on too."""
+    master = bool(dps.get(layout["master"], True))
     out = []
     for z in layout["zones"]:
-        zone: dict[str, Any] = {"id": z["id"], "on": bool(dps.get(z["switch"]))}
+        zone: dict[str, Any] = {"id": z["id"], "on": master and bool(dps.get(z["switch"]))}
         if "bright" in z and dps.get(z["bright"][0]) is not None:
             code, low, high = z["bright"]
             zone["bright"] = _percent(int(dps[code]), low, high)
@@ -376,7 +378,9 @@ class Lights:
         if dps is None:
             return {}
         try:
-            return {"zones": _zones(layout, dps)}
+            # The lamp's own switch as the app reads it: the sharing API's status lags behind a zone
+            # just switched there.
+            return {"zones": _zones(layout, dps), "on": bool(dps.get(layout["master"], False))}
         except (TypeError, ValueError) as e:
             logger.warning("Zones of %s unreadable: %s", device.get("name"), e)
             return {}
@@ -528,6 +532,14 @@ class Lights:
         for dp, value in values.items():
             held[dp] = (value, time.monotonic())
 
+    def _sent_master(self, device: dict[str, Any], on: bool | None) -> None:
+        """A zoned lamp switched as a whole: its zones are read again, the switch held as sent."""
+        layout = ZONES.get(str(device.get("product_id")))
+        if layout is None or on is None:
+            return
+        self._dps.pop(device["id"], None)
+        self._sent_dps.setdefault(device["id"], {})[layout["master"]] = (on, time.monotonic())
+
     async def set(self, light_id: str, *, on: bool | None = None, bright: int | None = None,
                   colour: dict[str, int] | None = None, white: bool = False, warm: int | None = None,
                   mode: str | None = None, zone: str | None = None,
@@ -553,6 +565,7 @@ class Lights:
         change = {"on": on, "bright": bright, "colour": colour, "white": white, "warm": warm, "mode": mode}
         if light_id != ALL:
             await self._send(targets[0], change)
+            self._sent_master(targets[0], on)
             return await self.read()
         reachable = [d for d in targets if d.get("online")] or targets
         results = await asyncio.gather(*(self._send(d, change) for d in reachable), return_exceptions=True)
@@ -560,6 +573,8 @@ class Lights:
         for device, result in zip(reachable, results, strict=True):
             if isinstance(result, BaseException):
                 logger.warning("All lights: %s refused (%s)", device.get("name"), result)
+            else:
+                self._sent_master(device, on)
         if failed and len(failed) == len(reachable):
             raise failed[0]
         return await self.read()
