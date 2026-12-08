@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.36.0 — 2026-12-08
+
 - **Lights that behave on the watch**: a lamp's modes — white with its warmth (cold ↔ warm), colour, a
   scene — come from the lamp itself, so the bedside lamp's warm light down, RGB dome and turning sides
   are each reachable; colours and brightness use each lamp's own scale (old lamps count 0–255, not
