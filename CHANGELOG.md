@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.37.0 — 2026-12-08
+
 - **The bedside lamp by zones on the watch**: the dome, the sides and the white light down each switch
   on their own; the dome's brightness and its eight lights (red, orange, yellow, magenta, blue, cyan,
   green, white); the sides' colour and brightness; the white's brightness and warmth. The zones are the
