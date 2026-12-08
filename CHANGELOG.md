@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.38.0 — 2026-12-08
+
 - **`/tuya` (or `/home`) is one card, not three messages**: the sensors, a table of the lights — on or
   off, brightness, what each does (the bedside lamp's zones too) — and a button per light that switches
   it, with "💡 Включить всё" / "🌑 Выключить всё". "⌚ На часах" turns the same message into the choice of
