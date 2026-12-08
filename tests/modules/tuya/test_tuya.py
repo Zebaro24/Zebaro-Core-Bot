@@ -1,7 +1,7 @@
 import json
 import sys
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import requests
@@ -388,3 +388,102 @@ async def test_a_scene_keeps_its_brightness_and_all_leaves_the_hidden_alone(kv):
 
     assert cloud.commands[0] == ("l1", [{"code": "work_mode", "value": "scene"}])
     assert sorted(device for device, _ in cloud.commands[1:]) == ["b1", "l1"]
+
+
+# --- zones through the Smart Life app's API (the bedside lamp, 08.12.2026) ----------------------------
+
+from app.modules.tuya import app as tuya_app  # noqa: E402
+
+ZONED = {**LAMP, "product_id": "qjfe3uha8xfvn99b"}
+LAMP_DPS = {"20": True, "101": True, "102": False, "103": True, "104": "8", "110": 505,
+            "22": 1000, "23": 0, "24": "0118" "03e8" "01f4"}  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_a_zoned_lamp_reads_its_zones_from_the_app(mocker):
+    mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=dict(LAMP_DPS)))
+    lights, _ = _lights([ZONED, OLD_RGB])
+
+    lamp = next(x for x in (await lights.read())["lights"] if x["id"] == "l1")
+
+    assert lamp["zones"] == [
+        {"id": "dome", "on": True, "bright": 50, "preset": 8},
+        {"id": "sides", "on": False, "bright": 50, "colour": {"h": 280, "s": 100}},
+        {"id": "down", "on": True, "bright": 100, "warm": 100},
+    ]
+    assert "zones" not in next(x for x in (await lights.read())["lights"] if x["id"] == "r1")
+
+
+@pytest.mark.asyncio
+async def test_a_zone_change_goes_to_the_app_by_dp_and_shows_at_once(mocker):
+    mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=dict(LAMP_DPS)))
+    publish = mocker.patch.object(tuya.tuya_app, "publish", AsyncMock())
+    lights, cloud = _lights([ZONED])
+
+    got = await lights.set("l1", zone="sides", on=True, colour={"h": 0, "s": 100})
+    await lights.set("l1", zone="dome", preset=3, bright=10)
+    await lights.set("l1", zone="down", on=False)
+
+    assert publish.await_args_list[0].args == ("l1", {"102": True, "20": True, "24": "000003e801f4"})
+    assert publish.await_args_list[1].args == ("l1", {"110": 109, "104": "3"})
+    assert publish.await_args_list[2].args == ("l1", {"103": False})
+    assert not cloud.commands  # nothing through the sharing API
+    sides = next(z for z in next(x for x in got["lights"] if x["id"] == "l1")["zones"] if z["id"] == "sides")
+    assert sides["on"] is True and sides["colour"] == {"h": 0, "s": 100}  # the app still says off and purple
+
+
+@pytest.mark.asyncio
+async def test_without_the_app_the_lamp_is_plain_and_a_zone_is_refused(mocker):
+    mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(return_value=None))
+    mocker.patch.object(tuya.tuya_app, "publish", AsyncMock(side_effect=tuya_app.AppError("signed_out", "")))
+    lights, _ = _lights([ZONED, OLD_RGB])
+
+    assert "zones" not in next(x for x in (await lights.read())["lights"] if x["id"] == "l1")
+    with pytest.raises(tuya_app.AppError):
+        await lights.set("l1", zone="dome", on=True)
+    with pytest.raises(tuya.UnknownLight):
+        await lights.set("r1", zone="dome", on=True)
+
+
+def _answer(body: dict[str, Any]) -> MagicMock:
+    return MagicMock(json=MagicMock(return_value=body))
+
+
+@pytest.mark.asyncio
+async def test_the_app_sign_in_mails_a_code_then_keeps_the_session_and_drops_an_expired_one(kv, mocker):
+    post = mocker.patch(
+        "httpx.AsyncClient.post",
+        AsyncMock(side_effect=[
+            _answer({"success": True, "result": True}),
+            _answer({"success": True, "result": {"sid": "S1", "domain": {"mobileApiUrl": "https://a1.tuyaeu.com"}}}),
+            _answer({"success": True, "result": {"dps": {"101": True}}}),
+            _answer({"success": False, "errorCode": "USER_SESSION_INVALID", "errorMsg": "gone"}),
+        ]),
+    )  # fmt: skip
+
+    with pytest.raises(tuya_app.AppError):
+        await tuya_app.sign_in("123456")  # no code asked for yet
+    await tuya_app.send_code("me@example.com")
+    await tuya_app.sign_in("123456")
+
+    assert kv["tuya_app"]["sid"] == "S1" and kv["tuya_app"]["endpoint"] == "https://a1.tuyaeu.com/api.json"
+    assert await tuya_app.dps("l1") == {"101": True}
+    sent = post.await_args_list[1].kwargs["data"]
+    assert json.loads(sent["postData"])["code"] == "123456" and sent["sign"] == tuya_app.sign(
+        {k: v for k, v in sent.items() if k != "sign"}
+    )
+    with pytest.raises(tuya_app.AppError):
+        await tuya_app.dps("l1")
+    assert await tuya_app.session() is None  # Tuya no longer takes it: signed out
+
+
+@pytest.mark.asyncio
+async def test_a_failing_app_read_leaves_the_lamp_plain_and_is_asked_once_a_while(mocker):
+    dps = mocker.patch.object(tuya.tuya_app, "dps", AsyncMock(side_effect=AttributeError("odd answer")))
+    lights, _ = _lights([ZONED, OLD_RGB])
+
+    first = await lights.read()
+    await lights.read()
+
+    assert "zones" not in next(x for x in first["lights"] if x["id"] == "l1")
+    assert dps.await_count == 1  # the failure kept, not asked again on every read

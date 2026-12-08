@@ -68,8 +68,8 @@ def _is_self(container: DockerContainer) -> bool:
 
 
 def _problems(manager: DockerManager) -> list[str]:
-    """Projects with part of their containers down. All of them down is a project stopped on purpose;
-    an on-demand container at rest (restart policy "no": a Minecraft server) is not down."""
+    """Projects with part of their containers down (DockerContainer.is_down: a crash loop, not a
+    container stopped by hand). All of them down is a project stopped on purpose."""
     # By name, not sorted_projects(): that sorts by memory, which reads every container's stats.
     return sorted(
         name for name, p in manager.project_dict.items() if p.running_count() and any(c.is_down() for c in p.containers)
@@ -77,11 +77,12 @@ def _problems(manager: DockerManager) -> list[str]:
 
 
 def _asleep(manager: DockerManager) -> list[str]:
-    """Projects with an on-demand container at rest: told apart from a problem, by name."""
+    """Projects with a container at rest — on demand, or stopped by hand: told apart from a problem,
+    by name."""
     return sorted(
         name
         for name, p in manager.project_dict.items()
-        if any(not c.is_running() and c.is_on_demand() for c in p.containers)
+        if any(not c.is_running() and not c.is_down() for c in p.containers)
     )
 
 

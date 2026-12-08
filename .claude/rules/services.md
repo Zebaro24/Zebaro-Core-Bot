@@ -36,7 +36,9 @@ modules/
                   the Home Assistant sign-in: QR scanned in Smart Life, session in kv `tuya`), lights
                   (every home's devices, each one's codes, ranges and modes from its specification; "all";
                   what was sent held over the cloud's late status; the watch's hidden devices and main
-                  sensor in kv `tuya_watch`), tg/ (/tuya: sign-in, the devices with show/hide buttons)
+                  sensor in kv `tuya_watch`; a lamp's zones by product in ZONES), app (the Smart Life
+                  app's own API for DPs the sharing API lacks — the zones: code mailed, session in kv
+                  `tuya_app`), tg/ (/tuya: sign-in, /tuya mail, the devices with show/hide buttons)
   watch/          the owner's watch: service (short dicts over docker's DockerManager, as the Telegram
                   Docker screen), jobs (the day and the funnel, over jobs' runs and report) + /watch/*
                   routes (lights through tuya/)

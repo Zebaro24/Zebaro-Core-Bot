@@ -7,10 +7,13 @@ from its own specification (`bright_value_v2` 10–1000 on one bulb, `bright_val
 a colour's saturation and value 0–1000 or 0–255; a sensor's temperature in tenths) — read once per
 device and kept.
 
-A light has modes (`work_mode`): white — with its warmth when it has `temp_value` — colour, a scene. On
-a lamp with zones the mode picks the zone (the bedside lamp, 07.12.2026: white = the warm/cold light
-down, colour = the RGB dome, scene = the addressable sides turning). The cloud knows one light per
-device: zones are not separate devices.
+A light has modes (`work_mode`): white — with its warmth when it has `temp_value` — colour, a scene.
+
+A lamp with zones has them as DPs of its own, which this API does not carry (the bedside lamp: its
+dome, sides and white down each on their own switch, the dome's brightness and eight lights — recorded
+on the LAN while the owner pressed through Smart Life, 08.12.2026). Such a lamp is laid out in ZONES by
+its product; its zones are read and set through the Smart Life app's API (app.py), when the owner has
+signed in to it. Without that sign-in the lamp is a plain light.
 
 "All" is a light made here: every reachable light at once. Whether Tuya's cloud sees the groups made
 in the Smart Life app is not documented, so the group is not taken from there.
@@ -30,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core import sql
+from app.modules.tuya import app as tuya_app
 from app.modules.tuya import client as tuya_client
 from app.modules.tuya.client import TuyaClient, TuyaError
 
@@ -44,6 +48,23 @@ SENT_HOLD_S = 20
 # The modes the watch speaks of, as Tuya names them.
 MODES = ("white", "colour", "scene", "music")
 PREFS_KEY = "tuya_watch"
+
+# Lamps with zones, by Smart Life product id: each zone's DPs by number as the app sends them. `bright`
+# and `warm`: (dp, min, max); `colour`: a dp of hhhhssssvvvv hex, s and v 0–1000; `preset`: the dome's
+# lights "1"…"8". `master` is the whole lamp's switch, put on with any zone.
+ZONES: dict[str, dict[str, Any]] = {
+    # "smart table lamp" — the bedside lamp ("Smart aurora desk lamp" in its box).
+    "qjfe3uha8xfvn99b": {
+        "master": "20",
+        "zones": [
+            {"id": "dome", "switch": "101", "bright": ("110", 10, 1000), "preset": "104"},
+            {"id": "sides", "switch": "102", "colour": "24"},
+            {"id": "down", "switch": "103", "bright": ("22", 10, 1000), "warm": ("23", 0, 1000)},
+        ],
+    },
+}
+ZONE_IDS = ("dome", "sides", "down")
+PRESETS = 8
 
 
 class UnknownLight(Exception):
@@ -137,6 +158,74 @@ def _colour(value: Any) -> dict[str, int] | None:
         return None
 
 
+def _hex_colour(value: Any) -> dict[str, int] | None:
+    """A raw colour DP, hhhhssssvvvv in hex (h 0–360, s and v 0–1000)."""
+    try:
+        text = str(value)
+        return {"h": int(text[0:4], 16), "s": int(text[4:8], 16), "v": int(text[8:12], 16)} if len(text) == 12 else None
+    except ValueError:
+        return None
+
+
+def _to_hex(colour: dict[str, int]) -> str:
+    return f"{colour['h'] % 360:04x}{max(0, min(1000, colour['s'])):04x}{max(0, min(1000, colour['v'])):04x}"
+
+
+def _zones(layout: dict[str, Any], dps: dict[str, Any]) -> list[dict[str, Any]]:
+    """The zones of a lamp as the watch reads them, from its raw DPs."""
+    out = []
+    for z in layout["zones"]:
+        zone: dict[str, Any] = {"id": z["id"], "on": bool(dps.get(z["switch"]))}
+        if "bright" in z and dps.get(z["bright"][0]) is not None:
+            code, low, high = z["bright"]
+            zone["bright"] = _percent(int(dps[code]), low, high)
+        if "warm" in z and dps.get(z["warm"][0]) is not None:
+            code, low, high = z["warm"]
+            zone["warm"] = 100 - _percent(int(dps[code]), low, high)
+        if "colour" in z:
+            c = _hex_colour(dps.get(z["colour"]))
+            if c:
+                zone["bright"] = _percent(c["v"], 0, 1000)
+                zone["colour"] = {"h": c["h"], "s": _percent(c["s"], 0, 1000)}
+        if "preset" in z:
+            try:
+                zone["preset"] = int(str(dps.get(z["preset"])))
+            except (TypeError, ValueError):
+                zone["preset"] = None
+        out.append(zone)
+    return out
+
+
+def zone_dps(layout: dict[str, Any], zone_id: str, change: dict[str, Any], dps: dict[str, Any]) -> dict[str, Any]:
+    """The DPs that make `change` on one zone: on, bright, warm, colour, preset — what it has."""
+    z = next((one for one in layout["zones"] if one["id"] == zone_id), None)
+    if z is None:
+        raise UnknownLight(zone_id)
+    on, bright, warm = change.get("on"), change.get("bright"), change.get("warm")
+    colour, preset = change.get("colour"), change.get("preset")
+    out: dict[str, Any] = {}
+    if on is not None:
+        out[z["switch"]] = on
+        if on:
+            out[layout["master"]] = True
+    if bright is not None and "bright" in z:
+        code, low, high = z["bright"]
+        out[code] = _raw(bright, low, high)
+    if warm is not None and "warm" in z:
+        code, low, high = z["warm"]
+        out[code] = round(low + (high - low) * (100 - max(0, min(100, warm))) / 100)
+    if "colour" in z and (colour is not None or bright is not None):
+        now = _hex_colour(dps.get(z["colour"])) or {"h": 0, "s": 1000, "v": 1000}
+        if colour is not None:
+            now = {**now, "h": colour["h"], "s": round(max(0, min(100, colour["s"])) * 10)}
+        if bright is not None:
+            now = {**now, "v": max(10, round(max(1, min(100, bright)) * 10))}
+        out[z["colour"]] = _to_hex(now)
+    if preset is not None and "preset" in z:
+        out[z["preset"]] = str(max(1, min(PRESETS, preset)))
+    return out
+
+
 def _percent(value: int, low: int, high: int) -> int:
     return max(0, min(100, round((value - low) * 100 / (high - low)))) if high > low else 0
 
@@ -173,6 +262,37 @@ class Lights:
         self._read_at = 0.0
         # device id → code → (value sent, when): laid over the cloud's status until it catches up.
         self._sent: dict[str, dict[str, tuple[Any, float]]] = {}
+        # A zoned lamp's raw DPs through the app's API (device id → (dps, when)), and what was sent
+        # there, held as above.
+        self._dps: dict[str, tuple[dict[str, Any] | None, float]] = {}
+        self._sent_dps: dict[str, dict[str, tuple[Any, float]]] = {}
+
+    async def _raw_dps(self, device: dict[str, Any]) -> dict[str, Any] | None:
+        """A zoned lamp's DPs by number (kept CACHE_S), what was sent laid over; None without the
+        app's sign-in or when it does not answer."""
+        kept = self._dps.get(device["id"])
+        if kept and time.monotonic() - kept[1] < CACHE_S:
+            found: dict[str, Any] | None = kept[0]
+        else:
+            # Any failure is "no zones" — and kept as long as an answer would be, so a Smart Life
+            # that does not answer costs one wait in CACHE_S, not one per read.
+            try:
+                found = await tuya_app.dps(device["id"])
+            except Exception as e:
+                logger.warning("No zones for %s: %s", device.get("name"), e)
+                found = None
+            self._dps[device["id"]] = (found, time.monotonic())
+        if found is None:
+            return None
+        out = dict(found)
+        now = time.monotonic()
+        held = self._sent_dps.get(device["id"], {})
+        for dp, (value, at) in list(held.items()):
+            if now - at < SENT_HOLD_S:
+                out[dp] = value
+            else:
+                del held[dp]
+        return out
 
     async def _devices(self) -> list[dict[str, Any]]:
         """The devices of every home of the account, with their status; kept CACHE_S seconds."""
@@ -244,7 +364,22 @@ class Lights:
             "modes": s.modes,
             "warm": warm,
             "can_warm": s.warm is not None,
+            **await self._zoned(device),
         }
+
+    async def _zoned(self, device: dict[str, Any]) -> dict[str, Any]:
+        """`zones` for a lamp laid out in ZONES whose DPs the app's API gives; nothing otherwise."""
+        layout = ZONES.get(str(device.get("product_id")))
+        if layout is None or not device.get("online"):
+            return {}
+        dps = await self._raw_dps(device)
+        if dps is None:
+            return {}
+        try:
+            return {"zones": _zones(layout, dps)}
+        except (TypeError, ValueError) as e:
+            logger.warning("Zones of %s unreadable: %s", device.get("name"), e)
+            return {}
 
     async def _sensor(self, device: dict[str, Any]) -> dict[str, Any]:
         s = await self._spec(device)
@@ -289,6 +424,18 @@ class Lights:
             "can_warm": any(light["can_warm"] for light in reachable),
         }
         return {"sensors": sensors, "lights": ([everyone] if len(lights) > 1 else []) + lights}
+
+    async def climate(self) -> dict[str, Any] | None:
+        """The sensor the watch shows first (chosen in /tuya, else the first): temp and humidity — for
+        the glance, without the lights (no zone read through the app's API)."""
+        chosen = await prefs()
+        hidden = set(chosen.get("hidden") or [])
+        sensors = [d for d in await self._devices() if d.get("category") in SENSORS and d["id"] not in hidden]
+        if not sensors:
+            return None
+        sensors.sort(key=lambda d: d["id"] != chosen.get("sensor"))
+        s = await self._sensor(sensors[0])
+        return {"temp": s["temp"], "humidity": s["humidity"]}
 
     async def devices(self) -> list[dict[str, Any]]:
         """Every light and sensor, hidden ones too, with what /tuya shows of each."""
@@ -366,13 +513,36 @@ class Lights:
         for c in commands:
             held[c["code"]] = (c["value"], time.monotonic())
 
+    async def set_zone(self, device: dict[str, Any], zone: str, change: dict[str, Any]) -> None:
+        """One zone of a zoned lamp, through the app's API; raises UnknownLight for a lamp or zone
+        without one, AppError when the app's sign-in is missing or refused."""
+        layout = ZONES.get(str(device.get("product_id")))
+        if layout is None:
+            raise UnknownLight(f"{device['id']}:{zone}")
+        values = zone_dps(layout, zone, change, await self._raw_dps(device) or {})
+        if not values:
+            return
+        await tuya_app.publish(device["id"], values)
+        self._dps.pop(device["id"], None)  # a sign-in just made, or a lamp back: read it again
+        held = self._sent_dps.setdefault(device["id"], {})
+        for dp, value in values.items():
+            held[dp] = (value, time.monotonic())
+
     async def set(self, light_id: str, *, on: bool | None = None, bright: int | None = None,
                   colour: dict[str, int] | None = None, white: bool = False, warm: int | None = None,
-                  mode: str | None = None) -> dict[str, Any]:  # fmt: skip
-        """Switch one light, or every reachable one ("all"); answer the lights as read() does, with
-        what was just sent already in it. "All" goes on when one light fails: it fails only when every
-        light did."""
+                  mode: str | None = None, zone: str | None = None,
+                  preset: int | None = None) -> dict[str, Any]:  # fmt: skip
+        """Switch one light, or every reachable one ("all"), or one zone of a zoned lamp; answer the
+        lights as read() does, with what was just sent already in it. "All" goes on when one light
+        fails: it fails only when every light did."""
         devices = [d for d in await self._devices() if d.get("category") in LIGHTS]
+        if zone is not None:
+            device = next((d for d in devices if d["id"] == light_id), None)
+            if device is None:
+                raise UnknownLight(light_id)
+            change: dict[str, Any] = {"on": on, "bright": bright, "colour": colour, "warm": warm, "preset": preset}
+            await self.set_zone(device, zone, change)
+            return await self.read()
         if light_id == ALL:
             hidden = set((await prefs()).get("hidden") or [])
             targets = [d for d in devices if d["id"] not in hidden]

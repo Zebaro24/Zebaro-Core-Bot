@@ -33,18 +33,22 @@ What the widget and the card show. Fast: no per-container stats. A source that f
 
 ```json
 {"at": 1796320000, "server": {"up": 32, "total": 33, "problems": ["Neko"]},
- "jobs": {"hot": 3, "review": 4, "alert": false}}
+ "jobs": {"hot": 3, "review": 4, "alert": false}, "lights": {"temp": 21.5, "humidity": 40.0}}
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `at` | int | Unix seconds when the bot built it |
-| `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose; an on-demand container at rest is not down, see below); `null` — Docker unreachable |
+| `server` | object \| null | containers running / all; `problems` — projects with **part** of their containers down, by name (all of them down is a project stopped on purpose; a container at rest is not down, see below); `null` — Docker unreachable |
 | `jobs` | object \| null | vacancies the bot sent and the owner has not decided, found in the last 7 days: `hot` 🔥 (on target), `review` 👀 (partial matches); `alert` — today's search broke (see `/watch/jobs`); `null` — the database unreachable |
+| `lights` | object \| null | the room's climate from the sensor `/tuya` puts first: `temp` °C, `humidity` % (each `null` when not reported); `null` — Smart Life not signed in, or slower than 4 s (the glance never waits longer) |
 
-**On demand:** a container with restart policy `no` (compose `restart: "no"`) is started by hand or
-by another bot — the Minecraft servers the mc-manager bot starts. Stopped is its rest: it never makes
-its project a problem.
+**Down or at rest:** down is only what Docker cannot keep up — a crash loop (`restarting`), a `dead`
+container, one under restart policy `on-failure` that exited with an error. Docker brings back by
+itself a container that dies under `always` / `unless-stopped`, so one of those standing stopped was
+stopped by hand: at rest. So is a stopped container with policy `no` (compose `restart: "no"`, started
+by hand or by another bot — the Minecraft servers the mc-manager bot starts; `on_demand` below). A
+container at rest never makes its project a problem.
 
 ## `GET /watch/server` — projects
 
@@ -54,7 +58,7 @@ its project a problem.
 ```
 
 Projects in the bot's order: working ones first, the heaviest on top, a project with nothing running
-last. `asleep` — projects with an on-demand container at rest, by name. Reads every container's
+last. `asleep` — projects with a container at rest (on demand, or stopped by hand), by name. Reads every container's
 stats: about two seconds. `503` — Docker unreachable.
 
 ## `GET /watch/server/projects/{name}` — one project
@@ -142,7 +146,10 @@ hand — but the devices the owner hid in `/tuya`. A read is kept 15 s; a change
              "can_colour": true, "mode": null, "modes": ["white", "colour"], "warm": null, "can_warm": true},
             {"id": "bf12…", "name": "Прикроватная", "kind": "strip", "online": true, "on": true, "bright": 3,
              "colour": {"h": 280, "s": 100}, "can_colour": true,
-             "mode": "colour", "modes": ["white", "colour", "scene", "music"], "warm": 100, "can_warm": true}]}
+             "mode": "colour", "modes": ["white", "colour", "scene", "music"], "warm": 100, "can_warm": true,
+             "zones": [{"id": "dome", "on": true, "bright": 50, "preset": 1},
+                       {"id": "sides", "on": true, "bright": 60, "colour": {"h": 280, "s": 100}},
+                       {"id": "down", "on": false, "bright": 70, "warm": 80}]}]}
 ```
 
 | Field | Meaning |
@@ -151,8 +158,9 @@ hand — but the devices the owner hid in `/tuya`. A read is kept 15 s; a change
 | `lights[]` | `all` first when there are two or more lights — every reachable light at once, made by the bot (`on`: any reachable is on; `online`: any is reachable); then bulbs (`kind` `bulb`) and strips (`strip`) by name |
 | `bright` | 0–100, each device's own range mapped (in colour mode: the colour's brightness); `null` — unknown, or a scene's own |
 | `colour` | `{h 0–360, s 0–100}` in colour mode, `null` otherwise; `can_colour` — the device takes a colour |
-| `mode`, `modes` | the light's mode now — `white`, `colour`, `scene`, `music` or `null` — and those it has. On a lamp with zones the mode picks the zone (the bedside lamp: white — the light down, colour — the dome, scene — the sides turning) |
+| `mode`, `modes` | the light's mode now — `white`, `colour`, `scene`, `music` or `null` — and those it has |
 | `warm`, `can_warm` | the white's warmth, 0 cold … 100 warm (`null` — the device has none) |
+| `zones` | only a lamp whose parts switch on their own (the bedside lamp), and only while the bot is signed in to the Smart Life app too (`/tuya mail`); left out otherwise. Each: `id` `dome` / `sides` / `down`, `on`, and what it has — `bright` 0–100; `preset` the dome's light 1–8 (1 red, 2 green, 3 blue, 4 yellow, 5 magenta, 6 cyan, 7 white, 8 orange); `colour` `{h, s}` (the sides); `warm` (the white down). The lamp's own `on` is the whole lamp |
 
 `503` — the bot is not signed in to Smart Life; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
 refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
@@ -162,6 +170,12 @@ refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
 ```json
 {"on": true, "bright": 40, "colour": {"h": 120, "s": 50}, "white": false, "warm": 70, "mode": "scene"}
 ```
+
+With `zone` (`dome`, `sides`, `down`) the change goes to that zone of a lamp with `zones` only: `on`
+switches the zone (on also puts the whole lamp on), `bright`, `warm` (down), `colour` (sides), `preset`
+1–8 (the dome) — what the zone does not have is dropped; `mode` and `white` are ignored. `404` — a light
+without zones; `502 {"detail": "Smart Life app: <code> <message>"}` — not signed in to the app
+(`/tuya mail`) or it refused.
 
 Any field left out stays as it is: `on`; `bright` 1–100; `colour` switches to colour mode with that
 hue and saturation (its brightness kept unless `bright` is given); `white: true` back to white; `warm`

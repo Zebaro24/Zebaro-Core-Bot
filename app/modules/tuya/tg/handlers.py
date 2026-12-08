@@ -3,7 +3,8 @@ and which devices the watch shows.
 
 `/tuya` shows the state and the devices, a button each to show or hide one on the watch (⭐ — the
 sensor it shows first); `/tuya <User Code>` sends the QR and waits for the scan in the background;
-`/tuya off` signs out.
+`/tuya off` signs out. `/tuya mail <email>` / `/tuya mail <code>` / `/tuya mail off`: the sign-in to the
+Smart Life app's own API, for the lamps' zones (app.py).
 """
 
 import asyncio
@@ -17,10 +18,16 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from app.interfaces.tg.middlewares.admin import AdminMiddleware
-from app.modules.tuya import client, lights
+from app.modules.tuya import app, client, lights
+from app.modules.tuya.app import AppError
 from app.modules.tuya.client import TuyaError
 from app.modules.tuya.tg.formatters import (
     HOW,
+    format_app,
+    format_app_in,
+    format_app_out,
+    format_app_refused,
+    format_app_sent,
     format_devices,
     format_linked,
     format_refused,
@@ -51,6 +58,7 @@ async def _status(message: Message) -> None:
     if session is None:
         await message.answer(HOW)
         return
+    await message.answer(format_app(await app.session()))
     found = await lights.lights()
     try:
         read = await found.read(everything=True) if found else None
@@ -123,11 +131,36 @@ async def _finish(photo: Message, user_code: str, qr_text: str) -> None:
         logger.exception("Tuya sign-in failed")
 
 
+async def _mail(message: Message, arg: str) -> None:
+    """The Smart Life app's sign-in: an address asks for a code, the code signs in, `off` signs out."""
+    if not arg:
+        await message.answer(format_app(await app.session()))
+        return
+    try:
+        if arg.lower() == "off":
+            await app.sign_out()
+            await message.answer(format_app_out())
+        elif "@" in arg:
+            await app.send_code(arg)
+            await message.answer(format_app_sent(arg))
+        else:
+            made = await app.sign_in(arg)
+            await message.answer(format_app_in(str(made.get("email") or "")))
+    except AppError as e:
+        await message.answer(format_app_refused(str(e)))
+    except Exception:
+        logger.exception("Smart Life app sign-in failed")
+        await message.answer(format_app_refused("ошибка в боте, см. логи"))
+
+
 @router.message(Command("tuya"))
 async def tuya_command(message: Message, command: CommandObject) -> None:
     arg = (command.args or "").strip()
     if not arg:
         await _status(message)
+        return
+    if arg.lower().startswith("mail"):
+        await _mail(message, arg[4:].strip())
         return
     if arg.lower() == "off":
         await client.sign_out()

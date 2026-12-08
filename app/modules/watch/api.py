@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.core.config import settings
 from app.modules.site_contact.service import ContactRateLimit
 from app.modules.tuya import lights as tuya
+from app.modules.tuya.app import AppError
 from app.modules.tuya.client import TuyaError
 from app.modules.watch import jobs, service
 
@@ -51,6 +52,10 @@ class LightBody(BaseModel):
     # 0 cold … 100 warm: the white's warmth (switches to white); a mode: white, colour, scene, music.
     warm: int | None = Field(default=None, ge=0, le=100)
     mode: Literal["white", "colour", "scene", "music"] | None = None
+    # One zone of a lamp that has them (`zones` in its read): the change goes to that zone only; the
+    # dome takes a preset, its lights 1–8.
+    zone: Literal["dome", "sides", "down"] | None = None
+    preset: int | None = Field(default=None, ge=1, le=8)
 
 
 class RestartBody(BaseModel):
@@ -88,11 +93,30 @@ async def _jobs_glance() -> dict[str, Any] | None:
         return None
 
 
+# A Tuya read takes a second or two (kept 15 s after): the glance waits for it no longer than this.
+CLIMATE_WAIT_S = 4.0
+
+
+async def _climate_glance() -> dict[str, Any] | None:
+    """The room's temperature and humidity for the widget; null when Smart Life is not signed in,
+    slow or failing — the rest of the glance never waits on it past CLIMATE_WAIT_S."""
+    try:
+        found = await tuya.lights()
+        if found is None:
+            return None
+        return await asyncio.wait_for(found.climate(), CLIMATE_WAIT_S)
+    except Exception as e:
+        logger.warning("No climate for the watch glance: %s", e)
+        return None
+
+
 @router.get("/glance")
 async def glance(request: Request) -> dict[str, Any]:
     _check_token(request)
-    server, job_search = await asyncio.gather(asyncio.to_thread(service.glance), _jobs_glance())
-    return {**server, "jobs": job_search}
+    server, job_search, climate = await asyncio.gather(
+        asyncio.to_thread(service.glance), _jobs_glance(), _climate_glance()
+    )
+    return {**server, "jobs": job_search, "lights": climate}
 
 
 async def _jobs(build: Callable[[], Any]) -> dict[str, Any]:
@@ -188,6 +212,10 @@ async def _tuya(build: Callable[[], Any]) -> dict[str, Any]:
     except TuyaError as e:
         logger.warning("Tuya refused the watch: %s", e)
         raise HTTPException(status_code=502, detail=f"Tuya: {e}") from None
+    except AppError as e:
+        # A zone through the Smart Life app's API: not signed in there, or refused.
+        logger.warning("Smart Life app refused the watch: %s", e)
+        raise HTTPException(status_code=502, detail=f"Smart Life app: {e}") from None
 
 
 @router.get("/lights")
@@ -218,6 +246,8 @@ async def lights_set(request: Request, light_id: str) -> dict[str, Any]:
                 white=body.white,
                 warm=body.warm,
                 mode=body.mode,
+                zone=body.zone,
+                preset=body.preset,
             )
         )
     except tuya.UnknownLight:

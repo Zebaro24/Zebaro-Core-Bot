@@ -11,6 +11,18 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **The bedside lamp by zones on the watch**: the dome, the sides and the white light down each switch
+  on their own; the dome's brightness and its eight lights (red, orange, yellow, magenta, blue, cyan,
+  green, white); the sides' colour and brightness; the white's brightness and warmth. The zones are the
+  lamp's own data points, which the Home Assistant sign-in cannot reach, so the bot also signs in to
+  the Smart Life app's own API — once, with a code Smart Life mails: `/tuya mail <address>`, then
+  `/tuya mail <code>` (`/tuya mail off` signs out). Without it the lamp stays a plain light.
+- **A container switched off by hand is not a problem**: the watch and the glance flagged
+  Minecraft-Manager as broken while it was just off. Only what Docker cannot keep up — a crash loop, a
+  dead container, an `on-failure` one that exited with an error — counts as down; the rest is asleep.
+- **The room's temperature in the watch's glance**: the widget shows it fresh, not from the last time
+  the lights screen was open.
+
 ## v0.36.0 — 2026-12-08
 
 - **Lights that behave on the watch**: a lamp's modes — white with its warmth (cold ↔ warm), colour, a

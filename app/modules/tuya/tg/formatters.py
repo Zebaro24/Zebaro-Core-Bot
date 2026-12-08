@@ -15,6 +15,34 @@ def format_scan(wait_s: int) -> str:
     return f"📷 Отсканируй в Smart Life и подтверди вход. Жду {wait_s // 60} мин."
 
 
+APP_HOW = (
+    "🧩 Зоны ламп (купол, бока, низ «Прикроватной») — через приложение Smart Life, вход по почте:\n"
+    "<code>/tuya mail ПОЧТА</code> — Smart Life пришлёт код, затем <code>/tuya mail КОД</code>"
+)
+
+
+def format_app(app: dict[str, Any] | None) -> str:
+    if app is None:
+        return APP_HOW
+    return f"🧩 Зоны ламп: вход есть ({html.escape(str(app.get('email') or ''))}). Выйти: <code>/tuya mail off</code>"
+
+
+def format_app_sent(email: str) -> str:
+    return f"📨 Код отправлен на {html.escape(email)}. Пришли: <code>/tuya mail КОД</code>"
+
+
+def format_app_in(email: str) -> str:
+    return f"🧩 Зоны ламп подключены ({html.escape(email)}): купол, бока и низ — на часах."
+
+
+def format_app_refused(error: str) -> str:
+    return f"❌ Smart Life не пустил: {html.escape(error)}"
+
+
+def format_app_out() -> str:
+    return "🧩 Вход в приложение Smart Life убран: зоны ламп на часах пропадут."
+
+
 def format_linked(session: dict[str, Any], read: dict[str, Any] | None, error: str | None = None) -> str:
     who = html.escape(str(session.get("username") or "аккаунт"))
     lines = [f"💡 <b>Smart Life</b> — подключён: {who}"]

@@ -103,8 +103,26 @@ class DockerContainer:
         return policy is not None and (policy.get("Name") or "no") == "no"
 
     def is_down(self) -> bool:
-        """Stopped while it should run: not running, and not an on-demand container at rest."""
-        return not self.is_running() and not self.is_on_demand()
+        """Stopped while it should run. Docker brings back by itself a container that dies under
+        "always" or "unless-stopped", so one of those standing exited was stopped by hand — at rest,
+        as an on-demand one is (the owner, 08.12.2026: Minecraft-Manager switched off showed as a
+        problem). Down is what Docker cannot keep up: a crash loop (restarting), a dead container, one it
+        could not start (`State.Error`: a port taken, a mount or network missing — empty after a stop),
+        one under "on-failure" that exited with an error (not 137/143: `docker stop`)."""
+        if self.is_running():
+            return False
+        state = self.container.attrs.get("State") or {}
+        if self.container.status in ("restarting", "dead") or state.get("Restarting") or state.get("Dead"):
+            return True
+        if state.get("Error"):
+            return True
+        policy = ((self.container.attrs.get("HostConfig") or {}).get("RestartPolicy") or {}).get("Name") or "no"
+        try:
+            code = int(state.get("ExitCode") or 0)
+        except (TypeError, ValueError):
+            code = 0
+        failed = code != 0 and (code not in (137, 143) or bool(state.get("OOMKilled")))
+        return policy == "on-failure" and failed
 
     def get_log(self, tail: int) -> str:
         return str(self.container.logs(tail=tail).decode(errors="replace"))

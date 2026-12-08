@@ -1,3 +1,4 @@
+import asyncio
 import sys
 from unittest.mock import AsyncMock, MagicMock
 
@@ -28,9 +29,9 @@ def _stats(ram_mb):
     }
 
 
-def _container(name, project, running=True, ram_mb=100, cid="abcdef1234567890", restart="unless-stopped"):
+def _container(name, project, running=True, ram_mb=100, cid="abcdef1234567890", restart="unless-stopped", status=None):
     labels = {"com.docker.compose.project": project} if project else {}
-    container = MagicMock(id=cid, status="running" if running else "exited")
+    container = MagicMock(id=cid, status=status or ("running" if running else "exited"))
     container.name = name
     container.attrs = {
         "Config": {"Labels": labels, "Image": "img"},
@@ -50,7 +51,8 @@ def docker_client(mocker):
         _container("zebaro-core-bot", "zebaro-core", ram_mb=300, cid=BOT_ID),
         _container("zebaro-core-mcp", "zebaro-core", ram_mb=200),
         _container("neko-api", "neko", ram_mb=50),
-        _container("neko-bot", "neko", running=False),
+        # Docker cannot keep it up: a crash loop is the one problem.
+        _container("neko-bot", "neko", running=False, status="restarting"),
         _container("mc-survival", "minecraft", running=False),
         # The mc-manager bot starts its server on demand: stopped is its rest, not a problem.
         _container("mc-manager-bot", "starter-minecraft", ram_mb=40),
@@ -110,6 +112,7 @@ async def test_an_unset_token_refuses_even_an_empty_bearer(call, mocker):
 @pytest.mark.asyncio
 async def test_glance_counts_containers_and_names_half_down_projects(call, docker_client):
     body = (await call("GET", "/watch/glance")).json()
+    assert body["lights"] is None  # Smart Life not signed in: no climate, the rest as ever
 
     assert body["server"] == {"up": 4, "total": 7, "problems": ["Neko"]}
     assert isinstance(body["at"], int)
@@ -122,7 +125,7 @@ async def test_server_lists_projects_as_the_bots_docker_screen(call):
     body = (await call("GET", "/watch/server")).json()
 
     assert (body["up"], body["total"], body["problems"]) == (4, 7, ["Neko"])
-    assert body["asleep"] == ["Starter-Minecraft"]
+    assert body["asleep"] == ["Minecraft", "Starter-Minecraft"]
     assert body["ram"]["total"] == 8192
     # Working projects first, the heaviest on top; a project with nothing running last.
     assert [(p["name"], p["up"], p["total"], p["ram"]) for p in body["projects"]] == [
@@ -372,8 +375,12 @@ async def test_lights_pass_the_change_on_and_refuse_a_bad_one(call, mocker):
     ok = await call("POST", "/watch/lights/b1", content=b'{"on": true, "bright": 40, "colour": {"h": 120, "s": 50}}')
     assert ok.status_code == 200
     fake.set.assert_awaited_once_with(
-        "b1", on=True, bright=40, colour={"h": 120, "s": 50}, white=False, warm=None, mode=None
+        "b1", on=True, bright=40, colour={"h": 120, "s": 50}, white=False, warm=None, mode=None, zone=None, preset=None
     )
+    await call("POST", "/watch/lights/b1", content=b'{"zone": "dome", "preset": 3, "on": true}')
+    assert (fake.set.await_args.kwargs["zone"], fake.set.await_args.kwargs["preset"]) == ("dome", 3)
+    assert (await call("POST", "/watch/lights/b1", content=b'{"zone": "roof"}')).status_code == 422
+    assert (await call("POST", "/watch/lights/b1", content=b'{"zone": "dome", "preset": 9}')).status_code == 422
     await call("POST", "/watch/lights/b1", content=b'{"warm": 70, "mode": "scene"}')
     assert fake.set.await_args.kwargs["warm"] == 70 and fake.set.await_args.kwargs["mode"] == "scene"
     assert (await call("POST", "/watch/lights/b1", content=b'{"mode": "disco"}')).status_code == 422
@@ -383,3 +390,44 @@ async def test_lights_pass_the_change_on_and_refuse_a_bad_one(call, mocker):
     assert (await call("POST", "/watch/lights/x", content=b'{"on": true}')).status_code == 404
     fake.read.side_effect = TuyaError(28841101, "No permissions")
     assert (await call("GET", "/watch/lights")).status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_the_glance_carries_the_rooms_climate_and_never_waits_on_a_slow_tuya(call, docker_client, mocker):
+    fake = MagicMock()
+    fake.climate = AsyncMock(return_value={"temp": 21.5, "humidity": 40.0})
+    mocker.patch.object(route.tuya, "lights", AsyncMock(return_value=fake))
+
+    assert (await call("GET", "/watch/glance")).json()["lights"] == {"temp": 21.5, "humidity": 40.0}
+
+    async def slow():
+        await asyncio.sleep(1)
+
+    fake.climate = slow
+    mocker.patch.object(route, "CLIMATE_WAIT_S", 0.05)
+    body = (await call("GET", "/watch/glance")).json()
+    assert body["lights"] is None and body["server"]["total"] == 7
+
+
+@pytest.mark.parametrize(
+    ("status", "restart", "state", "down"),
+    [
+        ("exited", "unless-stopped", {"ExitCode": 0}, False),  # stopped by hand
+        ("exited", "always", {"ExitCode": 143}, False),
+        ("restarting", "always", {"Restarting": True}, True),  # a crash loop
+        ("dead", "unless-stopped", {}, True),
+        ("exited", "unless-stopped", {"Error": "port is already allocated"}, True),  # could not start
+        ("exited", "on-failure", {"ExitCode": 1}, True),
+        ("exited", "on-failure", {"ExitCode": 143}, False),  # docker stop
+        ("exited", "on-failure", {"ExitCode": 137, "OOMKilled": True}, True),
+        ("exited", "no", {"ExitCode": 1}, False),  # on demand
+    ],
+)
+def test_down_is_only_what_docker_cannot_keep_up(status, restart, state, down):
+    from app.modules.docker.container import DockerContainer
+
+    raw = _container("c", "p", status=status, restart=restart)
+    raw.attrs["State"] = {**raw.attrs["State"], **state}
+    container = DockerContainer.__new__(DockerContainer)
+    container.container = raw
+    assert container.is_down() is down
