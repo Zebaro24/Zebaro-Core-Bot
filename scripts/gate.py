@@ -28,6 +28,12 @@ Usage
   python scripts/gate.py --fix             # ruff format + ruff check --fix, then the gate
   python scripts/gate.py --jobs 1          # one at a time, honest per-check timings
   python scripts/gate.py --list
+  python scripts/gate.py --changed         # only if the next commit holds something (since HEAD)
+  python scripts/gate.py --outgoing        # only if a push sends something (since origin/main)
+
+One gate at a time per repo: a second one exits 3 at once and names the first (an OS file lock
+in _temp/gate/, gone with its process). --changed / --outgoing with nothing changed → green, nothing
+run; with anything changed → the whole selection, since every path can break every check.
 
 Exit code is non-zero if any selected check failed. Stdlib only.
 """
@@ -56,6 +62,95 @@ ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.dirname(os.path.dirname(o
 PATHS = ["app", "tests"]
 # ruff reads scripts/ too: the tooling is code that ships in the repo (mypy stays on app and tests).
 LINT_PATHS = [*PATHS, "scripts"]
+
+
+BASE_REF = "origin/main"
+
+
+def git_lines(*args: str) -> list[str] | None:
+    """git's output lines, or None when git fails (no repo, no such ref)."""
+    try:
+        r = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=30)
+    except Exception:
+        return None
+    return [line for line in r.stdout.splitlines() if line.strip()] if r.returncode == 0 else None
+
+
+def changed_paths(outgoing: bool) -> tuple[list[str] | None, str]:
+    """(paths, why). `--changed` counts from HEAD — what the next commit holds; `--outgoing` from the
+    merge-base with BASE_REF — what a push sends. Both add the working tree. None → run everything."""
+    if outgoing:
+        base = (git_lines("merge-base", BASE_REF, "HEAD") or [None])[0]
+        since = BASE_REF
+    else:
+        base = "HEAD" if git_lines("rev-parse", "--verify", "--quiet", "HEAD") is not None else None
+        since = "the last commit"
+    if base is None:
+        return None, f"no {since} to compare with — everything"
+    tracked = git_lines("diff", "--name-only", base, "--")
+    untracked = git_lines("ls-files", "--others", "--exclude-standard")
+    if tracked is None or untracked is None:
+        return None, "git did not answer — everything"
+    paths = tracked + untracked
+    if not paths:
+        return [], f"nothing changed since {since}"
+    # One target: any changed path can break anything, so the whole selection runs.
+    return paths, f"{len(paths)} path(s) since {since} — everything"
+
+
+LOCK_ENV = "GATE_LOCK_HELD"
+
+
+def take_lock() -> tuple[object | None, str | None]:
+    """(handle, None) — this gate holds the repo's lock; (None, who) — another gate does.
+
+    One gate at a time: checks share caches, two at once break each other. An OS file lock in
+    _temp/gate/ dies with its process; a check that calls the gate runs under its parent's lock."""
+    if os.environ.get(LOCK_ENV) == ROOT:
+        return None, None
+    folder = os.path.join(ROOT, "_temp", "gate")
+    os.makedirs(folder, exist_ok=True)
+    handle = open(os.path.join(folder, "gate.lock"), "a+")  # noqa: SIM115 — held for the process's life
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        try:
+            with open(os.path.join(folder, "gate.owner"), encoding="utf-8") as f:
+                who = f.read().strip()
+        except OSError:
+            who = ""
+        return None, who or "another gate"
+    with open(os.path.join(folder, "gate.owner"), "w", encoding="utf-8") as f:
+        f.write(f"pid {os.getpid()}, started {time.strftime('%H:%M:%S')}: gate {' '.join(sys.argv[1:])}")
+    os.environ[LOCK_ENV] = ROOT
+    return handle, None
+
+
+def scope_and_lock(changed: bool, outgoing: bool) -> tuple[int | None, object | None]:
+    """(exit code to stop with, lock handle). Prints the --changed / --outgoing note."""
+    if changed or outgoing:
+        paths, why = changed_paths(outgoing)
+        print(f"  · {'--outgoing' if outgoing else '--changed'}: {why}")
+        if paths == []:
+            print("\nGREEN: nothing to check")
+            return 0, None
+    handle, holder = take_lock()
+    if holder:
+        print(
+            f"a gate is already running in this repo ({holder}).\n"
+            "Wait for it to finish and use its result — two gates share caches and break each other."
+        )
+        return 3, None
+    return None, handle
 
 
 class Spec(NamedTuple):
@@ -214,6 +309,8 @@ def main() -> int:
     ap.add_argument("--fix", action="store_true", help="apply ruff's fixes and formatting first")
     ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2))
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--changed", action="store_true", help="only if the next commit holds something")
+    ap.add_argument("--outgoing", action="store_true", help="only if a push sends something")
     ap.add_argument("extra", nargs="*", help="arguments after -- go to the single --only check")
     args = ap.parse_args()
 
@@ -232,6 +329,10 @@ def main() -> int:
     if args.extra and len(only) != 1:
         print("✗ arguments after -- need exactly one check in --only")
         return 2
+
+    stop, _lock = scope_and_lock(args.changed, args.outgoing)
+    if stop is not None:
+        return stop
 
     if args.fix:
         print("── gate --fix ──")
