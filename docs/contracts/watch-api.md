@@ -160,7 +160,7 @@ hand — but the devices the owner hid in `/tuya`. A read is kept 15 s; a change
 | `colour` | `{h 0–360, s 0–100}` in colour mode, `null` otherwise; `can_colour` — the device takes a colour |
 | `mode`, `modes` | the light's mode now — `white`, `colour`, `scene`, `music` or `null` — and those it has |
 | `warm`, `can_warm` | the white's warmth, 0 cold … 100 warm (`null` — the device has none) |
-| `zones` | only a lamp whose parts switch on their own (the bedside lamp), and only while the bot is signed in to the Smart Life app too (`/tuya` → 🔑 Вход → zones); left out otherwise. Each: `id` `dome` / `sides` / `down`, `on`, and what it has — `bright` 0–100; `preset` the dome's light 1–8 (1 red, 2 green, 3 blue, 4 yellow, 5 magenta, 6 cyan, 7 white, 8 orange); `colour` `{h, s}` (the sides); `warm` (the white down). The lamp's own `on` is the whole lamp |
+| `zones` | only a lamp whose parts switch on their own (the bedside lamp), and only while the bot is signed in to the Smart Life app too (`/tuya` → «🔑 Вход» → zones); left out otherwise. Each: `id` `dome` / `sides` / `down`, `on`, and what it has — `bright` 0–100; `preset` the dome's light 1–8 (1 red, 2 green, 3 blue, 4 yellow, 5 magenta, 6 cyan, 7 white, 8 orange); `colour` `{h, s}` (the sides); `warm` (the white down). The lamp's own `on` is the whole lamp |
 
 `503` — the bot is not signed in to Smart Life; `502 {"detail": "Tuya: <code> <message>"}` — Tuya
 refused or is unreachable (a sign-in it no longer takes: `/tuya` again).
@@ -175,7 +175,7 @@ With `zone` (`dome`, `sides`, `down`) the change goes to that zone of a lamp wit
 switches the zone (on also puts the whole lamp on), `bright`, `warm` (down), `colour` (sides), `preset`
 1–8 (the dome) — what the zone does not have is dropped; `mode` and `white` are ignored. `404` — a light
 without zones; `502 {"detail": "Smart Life app: <code> <message>"}` — not signed in to the app
-(`/tuya` → 🔑 Вход → zones) or it refused.
+(`/tuya` → «🔑 Вход» → zones) or it refused.
 
 Any field left out stays as it is: `on`; `bright` 1–100; `colour` switches to colour mode with that
 hue and saturation (its brightness kept unless `bright` is given); `white: true` back to white; `warm`

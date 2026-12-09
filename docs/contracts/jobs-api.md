@@ -421,7 +421,7 @@ the moment of decision** (the button press), and the market by vacancies of the 
   searches found (not only the field; without non-developer roles, military, education, muted
   companies and other continents): `total` / `total_prev`, `fit` (surfaced to him), `roles`
   (`{role: count}` by the title: AI / LLM, Fullstack — also both sides named, Data / ML,
-  DevOps / Cloud, Mobile, Frontend, Backend, Другое), `years` (`≤1`, `2`, `3`, `4`, `5+`, `?`), `english` (`≤B1`, `B2`, `C1+`, `?`),
+  DevOps / Cloud, Mobile, Frontend, Backend, «Другое»), `years` (`≤1`, `2`, `3`, `4`, `5+`, `?`), `english` (`≤B1`, `B2`, `C1+`, `?`),
   `work_format` (`remote`, `hybrid`, `office_or_remote`, `office`, `?`), `tech` (up to 12
   `{name, count, in_cv}`: vacancies whose text requires it — not only as a plus — and whether any
   of the owner's CVs names it).

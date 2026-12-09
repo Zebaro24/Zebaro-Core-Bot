@@ -1,6 +1,6 @@
 {
   "template": {
-    "version": "1.5.4",
+    "version": "1.10.0",
     "profile": "solo",
     "addons": ["deploy", "arch-lint"],
     "overrides": [
