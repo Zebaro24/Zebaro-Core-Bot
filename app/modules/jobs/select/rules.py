@@ -28,6 +28,15 @@ BONUS_STACK: dict[str, tuple[str, ...]] = {
 }
 
 AI_TITLE_WORDS = ("ai", "llm", "genai", "agentic", "ml", "machine learning")
+# An AI title without Python in the text is sent on its own, not left in "review", when it names a
+# coding job of the owner's level (22.12.2026): in a month of "review" he missed "AI Backend
+# Developer (strong Junior / Middle)", "AI App Developer" and seven more. A specialist is not one.
+AI_CODER_WORDS = (
+    "developer", "developers", "dev", "engineer", "engineers", "programmer", "розробник", "розробниця",
+    "розробника", "програміст", "програмістка", "інженер", "інженера", "разработчик", "программист", "инженер",
+)  # fmt: skip
+# Python would forgive a third year; without it the vacancy has to be squarely his level.
+AI_NO_PYTHON_MAX_YEARS = 2
 
 # Python is the base of every position the owner takes (22.10.2026): of the vacancies that did
 # not name it he applied to 17% (JS/Node full-stack, frontend), and to 3 of 35 lately.
@@ -68,6 +77,8 @@ WRONG_ROLE_WORDS = (
     "pentester", "penetration tester", "soc analyst",
     "growth hacker", "engagement specialist", "бухгалтер", "accountant", "artist", "illustrator",
     "talent acquisition", "hr",
+    # "AI" in the title brought these to "review" (22.12.2026).
+    "scriptwriter", "screenwriter", "lawyer", "курсу",
 )  # fmt: skip
 # "Support Engineer" is a developer when the job is fixing and improving the product, and a
 # help desk otherwise — told apart by the description (see _plain_support).
@@ -103,6 +114,9 @@ HARDWARE_WORDS = (
     "network engineer", "transport engineer", "telecom", "silicon", "validation engineer",
     "verification engineer", "uav", "energy system", "power system", "modeller", "modeler", "modelling",
 )  # fmt: skip
+# Other trades that only Python in the title makes the owner's: "Middle SAP Engineer (ABAP)", "SCADA
+# Engineer", "SEO & AI Search Specialist", but "Python Developer (SEO tools)" is code (22.12.2026).
+OTHER_TRADE_WORDS = ("seo", "scada", "sap", "abap", "arduplane", "ardupilot", "ignition", "data analytics")
 # Work around software that is not writing it: Product Analyst, Адміністратор IdM, AI Solutions
 # Coordinator. The owner's work is Python code — scraping, bots, sites, apps, automation (16.11.2026).
 NOT_CODING_WORDS = (

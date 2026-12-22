@@ -11,6 +11,16 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+- **AI vacancies without Python in the text come as 🔥 when they are the owner's level**: a developer or
+  engineer title, junior / middle or up to 2 years (the years win when both are given), not an early
+  startup. They used to sink in the day's 👀 list; the "Python в тексте нет" warning stays on the card.
+- **Less noise**: script and screen writers, lawyers and course authors are filtered out; so are SEO,
+  SCADA, SAP / ABAP, ArduPilot, Ignition and data analytics titles, unless they name Python.
+- **Two more Djinni searches**: "AI developer" and "AI automation".
+- **"🧩 Доучить" in the Friday message**: up to 10 topics the suitable vacancies ask for and the CVs lack
+  (was 3), with how many require each and how many call it a plus. About 30 more technologies are
+  recognised — n8n, embeddings and vector search, LLM evals, guardrails, OCR… `jobs_digest` gets the same.
+
 ## v0.38.1 — 2026-12-08
 
 - **A board behind a bot check is a block, not a broken parser**: when Cloudflare keeps the list

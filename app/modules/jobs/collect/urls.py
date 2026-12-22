@@ -49,6 +49,10 @@ urls = [
     f"https://djinni.co/jobs/?all_keywords=LLM&{_DJINNI_FILTERS}",
     f"https://djinni.co/jobs/?all_keywords=AI+engineer&{_DJINNI_FILTERS}",
     f"https://djinni.co/jobs/?all_keywords=AI+agents&{_DJINNI_FILTERS}",
+    # 22.12.2026: "AI developer" showed 5 vacancies the searches above did not, "AI automation" 9.
+    # Plain "automation" was tried and left out: its 8 new ones were all QA, marketing and Odoo.
+    f"https://djinni.co/jobs/?all_keywords=AI+developer&{_DJINNI_FILTERS}",
+    f"https://djinni.co/jobs/?all_keywords=AI+automation&{_DJINNI_FILTERS}",
     # Robota.ua — remote only (scheduleIds=3), Ukraine and abroad. Opened through the home PC.
     # "python", not "python-developer": 56 vacancies instead of a handful, "Data Engineer
     # (Python)" and Python full-stack among them; the full-stack search, 0 applications out of

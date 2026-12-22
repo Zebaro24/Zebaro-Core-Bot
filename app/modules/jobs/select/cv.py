@@ -99,6 +99,65 @@ GAPS: dict[str, tuple[str, ...]] = {
     "Hugging Face": ("hugging face", "huggingface"),
 }
 
+# What to learn next: the topics the digest counts (`market.missing_skills`, 22.12.2026). Wider than
+# GAPS and apart from it on purpose: a gap costs a vacancy its place in the top tier (MAX_GAPS), a
+# topic here only counts. Near things are one topic. The basics the owner has although no CV lists
+# them (SQL, Git, JavaScript, HTML/CSS) and ambiguous words ("go", "make", "express") are left out.
+LEARN: dict[str, tuple[str, ...]] = {
+    **{name: words for name, words in GAPS.items() if name not in ("LangChain", "LangGraph", "Vector DB")},
+    "LangChain / LangGraph": (*GAPS["LangChain"], *GAPS["LangGraph"]),
+    "Embeddings / vector search": (
+        *GAPS["Vector DB"], "embedding", "embeddings", "vector search", "vector databases", "vector db",
+        "vector store", "vector stores", "semantic search", "hybrid search",
+    ),
+    "LLM evals": (
+        "evals", "llm evaluation", "model evaluation", "ai evaluation", "evaluation framework",
+        "evaluation frameworks", "evaluation pipeline", "evaluation pipelines", "ragas", "langfuse", "langsmith",
+        "deepeval", "promptfoo",
+    ),
+    "Guardrails / prompt injection": ("guardrail", "guardrails", "prompt injection", "prompt injections"),
+    "Fine-tuning": (*GAPS["Fine-tuning"], "fine-tune", "fine-tuned", "fine tune", "fine-tunes"),
+    "Agent frameworks": (
+        "crewai", "autogen", "agents sdk", "agent sdk", "pydantic ai", "pydanticai", "google adk", "semantic kernel",
+    ),
+    "n8n": ("n8n",),
+    "Make / Zapier": ("make.com", "zapier", "integromat"),
+    "Power Platform": ("power automate", "copilot studio", "power platform"),
+    "OCR / documents": ("ocr", "document processing"),
+    "Voice (STT / TTS)": ("speech-to-text", "text-to-speech", "stt", "tts", "voice ai", "whisper", "elevenlabs"),
+    "Local models": ("vllm", "ollama"),
+    "Bedrock": ("bedrock",),
+    "Vertex AI": ("vertex ai",),
+    "NLP": ("nlp",),
+    "Computer vision": ("computer vision", "opencv"),
+    "pandas / NumPy": ("pandas", "numpy"),
+    "scikit-learn": ("scikit-learn", "sklearn"),
+    "TensorFlow": ("tensorflow",),
+    "MLflow": ("mlflow",),
+    "Databricks": ("databricks",),
+    "Snowflake / BigQuery": ("snowflake", "bigquery"),
+    "dbt": ("dbt",),
+    "Message queues": ("message queue", "message queues", "message broker", "message brokers", "task queues"),
+    "Microservices": (
+        "microservice", "microservices",
+        "мікросервіс", "мікросервіси", "мікросервісів", "мікросервісами", "мікросервісах", "мікросервісна",
+        "мікросервісної", "мікросервісну", "мікросервісній", "мікросервісною", "мікросервісні", "мікросервісних",
+        "микросервис", "микросервисы", "микросервисов", "микросервисами", "микросервисах", "микросервисная",
+        "микросервисной", "микросервисную", "микросервисные", "микросервисных",
+    ),
+    "gRPC": ("grpc",),
+    "Monitoring": ("prometheus", "grafana", "opentelemetry", "datadog", "sentry"),
+    "GitLab CI": ("gitlab ci", "gitlab ci/cd", "gitlab-ci"),
+    "Helm": ("helm",),
+    "Ansible": ("ansible",),
+    "Nginx": ("nginx",),
+    "MySQL": ("mysql",),
+    "ClickHouse": ("clickhouse",),
+    "DynamoDB": ("dynamodb",),
+    "Supabase": ("supabase",),
+    "Scrapy / Selenium": ("scrapy", "selenium"),
+}  # fmt: skip
+
 
 @dataclass(frozen=True)
 class Cv:

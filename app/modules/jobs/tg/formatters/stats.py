@@ -159,8 +159,11 @@ def _skills(digest: dict[str, Any]) -> str | None:
     missing = market.get("missing_skills") or []
     if not missing:
         return None
-    names = " · ".join(f"{html.escape(item['name'])} {_pct(item['share'])}" for item in missing)
-    return f"🧩 Просят, а в CV нет: {names} (из {market['surfaced']} присланных)"
+    names = " · ".join(
+        f"{html.escape(item['name'])} <b>{item['count']}</b>" + (f" +{item['plus']}" if item["plus"] else "")
+        for item in missing
+    )
+    return f"🧩 Доучить — просят, а в CV нет (из {market['surfaced']} подходящих, +N — «будет плюсом»): {names}"
 
 
 def _details(digest: dict[str, Any]) -> list[str]:

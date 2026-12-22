@@ -14,7 +14,8 @@ Two passes, because the full description costs a page load:
 
 Python is required (22.10.2026): a vacancy that never names it is not sent, whatever else it
 has — frontend, JS/TS full-stack, Node backends. AI titles are the one exception: their texts
-often skip the language, and the owner applied to such.
+often skip the language, and the owner applied to such. One that names a coding job of his level
+is "sent", any other is "review" (22.12.2026).
 
 Every vacancy that passes gets one of the owner's three CVs (modules/jobs/select/cv.py, since
 13.11.2026), and the tier says how well it fits *that* CV — a Python backend position is as
@@ -26,8 +27,9 @@ Tiers (stored in `Job.moderation`, the values stats and the API use):
                         Python and LLM work), the title names the CV's role, the level fits, at
                         most one technology the CV lacks is required, and nothing in the
                         conditions needs a second look
-  "sent"                🔥 the CV's core is there, but something above is not
-  "review"              👀 partial: Python somewhere in the text, or an AI title without it
+  "sent"                🔥 the CV's core is there, but something above is not; or an AI developer /
+                        engineer title without Python, junior / middle or up to two years
+  "review"              👀 partial: Python somewhere in the text, or another AI title without it
   "rejected_by_filter"  not sent; `Job.filter_reason` says why
 
 `Job.warnings` lists what may not fit and is worth a look before applying — B2 English,
@@ -55,6 +57,8 @@ from app.modules.jobs.select.rules import (
     _DEVELOPER_WORK,
     _NOT_FRONTEND_ONLY,
     _OFF_TRACK_RESCUE,
+    AI_CODER_WORDS,
+    AI_NO_PYTHON_MAX_YEARS,
     AI_TITLE_WORDS,
     BONUS_STACK,
     CORE_STACK,
@@ -76,6 +80,7 @@ from app.modules.jobs.select.rules import (
     NOT_CODING_WORDS,
     OFF_TRACK_WORDS,
     OTHER_STACK_WORDS,
+    OTHER_TRADE_WORDS,
     PYTHON_WORDS,
     REJECTED,
     REMOTE_WORDS,
@@ -159,7 +164,7 @@ def title_reject_reason(title: str | None, company: str | None) -> str | None:
         return "off track"
     if _contains_any(title, NOT_CODING_WORDS):
         return "not a developer role"
-    if _contains_any(title, HARDWARE_WORDS) and not _contains_any(title, PYTHON_WORDS):
+    if _contains_any(title, HARDWARE_WORDS + OTHER_TRADE_WORDS) and not _contains_any(title, PYTHON_WORDS):
         return "not a developer role"
     if _contains_any(_REPORTS_TO.sub("", title), LEAD_WORDS):
         return "lead"
@@ -234,6 +239,16 @@ def _level_fits(job: Job, years: int | None) -> bool:
     return "Junior" in level or "Middle" in level
 
 
+def _ai_coder_of_his_level(title: str, years: int | None) -> bool:
+    """An AI title worth sending without Python in the text. The years asked decide when they are
+    known: "Middle/Senior AI Engineer" asking for three is not his level."""
+    if not _contains_any(title, AI_CODER_WORDS):
+        return False
+    if years is not None:
+        return years <= AI_NO_PYTHON_MAX_YEARS
+    return _contains_any(title, JUNIOR_WORDS) or _contains_any(title, MIDDLE_WORDS)
+
+
 def evaluate(job: Job) -> Verdict:
     reason = reject_before_opening(job)
     if reason:
@@ -288,7 +303,7 @@ def evaluate(job: Job) -> Verdict:
         # and "Agentic AI Engineer" whose text named neither Python nor a framework.
         if _contains_any(title, AI_TITLE_WORDS):
             warnings.append(WARN_NO_PYTHON)
-            return verdict(REVIEW)
+            return verdict(SENT if _ai_coder_of_his_level(title, years) else REVIEW)
         return Verdict(REJECTED, 0, stack, bonus, reason="no python", years=years, english=english)
 
     if not title_python and extract.only_as_plus(job.description, PYTHON_WORDS):

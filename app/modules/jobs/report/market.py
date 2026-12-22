@@ -145,24 +145,32 @@ def market_stats(found: list[dict[str, Any]], found_prev: list[dict[str, Any]] |
             else None
         ),
         "blockers": {reason: blockers[reason] for reason in _REACH_REASONS if blockers.get(reason)},
-        # What the vacancies sent to him require and his CV lacks (03.12.2026): the one market
-        # figure he can act on — learn it, or put it in the CV if he has it.
+        # What the vacancies sent to him ask for and his CVs lack (03.12.2026): the one market
+        # figure he can act on — learn it, or put it in the CV if he has it. Read from the texts by
+        # cv.LEARN since 22.12.2026: the routed CV's gaps knew 24 technologies and showed 3.
         "missing_skills": _missing_skills(surfaced),
     }
 
 
 MISSING_MIN_SHARE = 0.1
-MISSING_SHOWN = 3
+MISSING_SHOWN = 10
 
 
 def _missing_skills(surfaced: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if len(surfaced) < MIN_FOR_SHARE:
         return []
-    gaps = Counter(name for doc in surfaced for name in dict.fromkeys(doc.get("cv_gaps") or []))
+    required: Counter[str] = Counter()
+    plus: Counter[str] = Counter()
+    for doc in surfaced:
+        description = doc.get("description")
+        text = f"{(doc.get('title') or '').lower()}\n{(description or '').lower()}"
+        for name in found(text, cv.LEARN):
+            (plus if extract.only_as_plus(description, cv.LEARN[name]) else required)[name] += 1
+    asked = [name for name in cv.LEARN if (required[name] + plus[name]) / len(surfaced) >= MISSING_MIN_SHARE]
+    asked.sort(key=lambda name: (-required[name], -plus[name]))
     return [
-        {"name": name, "share": count / len(surfaced)}
-        for name, count in gaps.most_common(MISSING_SHOWN)
-        if count / len(surfaced) >= MISSING_MIN_SHARE
+        {"name": name, "count": required[name], "plus": plus[name], "share": required[name] / len(surfaced)}
+        for name in asked[:MISSING_SHOWN]
     ]
 
 

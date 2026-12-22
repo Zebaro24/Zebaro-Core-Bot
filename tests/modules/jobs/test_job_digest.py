@@ -10,6 +10,7 @@ if "app.core.config" not in sys.modules:
 from app.modules.jobs.report.market import demand as market_demand
 from app.modules.jobs.report.market import market_insights, market_stats, salary_value
 from app.modules.jobs.report.mine import my_insights, my_stats, search_label, week_results
+from app.modules.jobs.select import cv
 from app.modules.jobs.tg.formatters.stats import (
     format_digest_plain,
     format_market_plain,
@@ -325,18 +326,49 @@ def test_to_do_lines_show_only_what_fired():
     assert "<a " not in format_digest_plain(digest)  # plain names, no links
 
 
-def test_the_skills_asked_and_missing_from_the_cv():
-    found = [_doc(moderation="sent", matched_stack=["Python"], cv_gaps=["Docker", "AWS"]) for _ in range(4)]
-    found += [_doc(moderation="sent", matched_stack=["Python"], cv_gaps=["Kafka"]) for _ in range(6)]
-    found += [_doc(moderation="sent", matched_stack=["Python"]) for _ in range(20)]
+def test_the_topics_to_learn_are_read_from_the_texts():
+    rag = "Requirements:\nPython, RAG, pgvector and embeddings\nNice to have:\nKafka"
+    found = [_doc(moderation="sent", description=rag, matched_stack=["Python"])] * 4
+    found += [_doc(moderation="sent", description="Python, SQL, Git and n8n", matched_stack=["Python"])] * 6
+    found += [_doc(moderation="sent", description="Python, Ansible", matched_stack=["Python"])] * 2
+    found += [_doc(moderation="sent", description="Python", matched_stack=["Python"])] * 18
 
     market = market_stats(found, [])
 
-    assert market["missing_skills"][0] == {"name": "Kafka", "share": 0.2}
-    assert [item["name"] for item in market["missing_skills"]] == ["Kafka", "Docker", "AWS"]
+    assert market["missing_skills"] == [
+        {"name": "n8n", "count": 6, "plus": 0, "share": 0.2},
+        {"name": "RAG", "count": 4, "plus": 0, "share": pytest.approx(4 / 30)},
+        {"name": "Embeddings / vector search", "count": 4, "plus": 0, "share": pytest.approx(4 / 30)},  # one topic
+        {"name": "Kafka", "count": 0, "plus": 4, "share": 0.0},  # only ever a plus, so last
+    ]  # Ansible is under 10%; SQL and Git he has
     text = format_week_rich({**_digest(), "market": market})
-    assert "🧩 Просят, а в CV нет: Kafka 20% · Docker 13% · AWS 13% (из 30 присланных)" in text
+    assert (
+        "🧩 Доучить — просят, а в CV нет (из 30 подходящих, +N — «будет плюсом»): "
+        "n8n <b>6</b> · RAG <b>4</b> · Embeddings / vector search <b>4</b> · Kafka <b>0</b> +4" in text
+    )
     assert market_stats(found[:3], [])["missing_skills"] == []  # too few to say
+
+
+@pytest.mark.parametrize(
+    "text,topic",
+    [
+        ("Досвід з мікросервісною архітектурою", "Microservices"),
+        ("Опыт с микросервисами", "Microservices"),
+        ("fine-tuned models", "Fine-tuning"),
+        ("a guardrail against prompt injections", "Guardrails / prompt injection"),
+    ],
+)
+def test_a_topic_is_found_in_the_forms_vacancies_use(text, topic):
+    market = market_stats([_doc(moderation="sent", description=f"Python. {text}")] * 5, [])
+
+    assert [item["name"] for item in market["missing_skills"]] == [topic]
+
+
+def test_a_topic_to_learn_is_in_no_cv_and_costs_no_tier():
+    known = {word for words in cv.SKILLS.values() for word in words}
+
+    assert not known & {word for words in cv.LEARN.values() for word in words}
+    assert cv.fit(cv.AI, "AI Engineer", "Python, LLM, n8n, embeddings, OCR").gaps == []
 
 
 # --- the market in counts (03.12.2026) -------------------------------------------------------

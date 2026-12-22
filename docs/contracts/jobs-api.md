@@ -99,7 +99,7 @@ a vacancy is a different field, `filter_reason`; list filters: `reason_code` —
 | `tier` | Meaning |
 |---|---|
 | `top` | exactly the owner's stack, came to Telegram with sound |
-| `sent` | fits, came to Telegram |
+| `sent` | fits, came to Telegram; since 22.12.2026 also an AI developer / engineer title of the owner's level whose text names no Python (warning `no_python`) |
 | `review` | partial match, came in the shared 👀 digest |
 | `filtered_out` | the filter dropped it, it did not come to Telegram; why — `filter_reason` |
 
@@ -415,9 +415,11 @@ the moment of decision** (the button press), and the market by vacancies of the 
   `high`, `n`), `applicants`, `blockers` (what keeps the owner out: `senior`, `experience`,
   `english`, `office`, ...); `found_total` / `found_total_prev` (everything found, filtered out
   included: a fall here is the market), `new_filters` (filter reasons that took nothing last
-  period and at least 5 now: a rule the bot got, `{reason: count}`), `missing_skills` (what the
-  surfaced vacancies require and the routed CV lacks — `cv_gaps`: up to 3 `{name, share}` with a
-  share of 10%+, empty under 5 surfaced); `demand` — plain counts over every developer vacancy the
+  period and at least 5 now: a rule the bot got, `{reason: count}`), `missing_skills` (what to
+  learn: the topics the surfaced vacancies ask for and none of the CVs names, read from their texts —
+  a wider list than `cv_gaps`, near technologies as one topic; up to 10 `{name, count, plus, share}`:
+  `count` — vacancies that require it, `plus` — that name it only as a plus, `share` = `count` /
+  `surfaced`; most required first, asked for by 10%+ of them either way, empty under 5 surfaced; before 22.12.2026 — up to 3 `{name, share}`); `demand` — plain counts over every developer vacancy the
   searches found (not only the field; without non-developer roles, military, education, muted
   companies and other continents): `total` / `total_prev`, `fit` (surfaced to him), `roles`
   (`{role: count}` by the title: AI / LLM, Fullstack — also both sides named, Data / ML,

@@ -10,6 +10,8 @@ import re
 _SPECIAL_PATTERNS = {
     # React Native is mobile development, not the React the owner writes.
     "react": r"\breact\b(?![\s-]*native)",
+    # "AI-First Engineer", "API-first engineer" are a way of working, not a startup's first engineer.
+    "first engineer": r"(?<![\w.])(?<!\w[-\u2011])(?<!\bai\s)first engineer(?![^\W\d_])",
 }
 
 

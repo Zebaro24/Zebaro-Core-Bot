@@ -56,6 +56,17 @@ from app.modules.jobs.select.rules import MAX_AGE_DAYS
         ("Інженер БпЛА", "116 ОМБр", "military"),
         ("Middle/Senior System Analyst (AI)", "ПриватБанк", "not a developer role"),
         ("AI Creative Producer", "Breeze", "not a developer role"),
+        # The noise of "review" in 22.11–22.12.2026.
+        ("AI Scriptwriter (Vertical Drama)", "Inception-1", "not a developer role"),
+        ("AI Screenwriter", "itsl.world", "not a developer role"),
+        ("Privacy & AI Compliance Lawyer", "Telesens IT", "not a developer role"),
+        ("Автор/ка курсу “AI Product Engineer” (part-time)", "Projector", "not a developer role"),
+        ("SEO & AI Search Specialist (Link Building)", "ConveyThis", "not a developer role"),
+        ("SCADA Engineer", "HR Energy", "not a developer role"),
+        ("Middle SAP Engineer (ABAP)", "SoftServe", "not a developer role"),
+        ("ArduPlane Engineer", "Alta Ares", "not a developer role"),
+        ("[PS] Associate/Junior Ignition Developer IRC309424", "GlobalLogic", "not a developer role"),
+        ("Jnr. Dev & Data Analytics Specialist", "Nestlé", "not a developer role"),
         ("Python-розробник", "Військова частина А1234", "military"),
         ("Розробник у штурмова бригада", "TechCorp", "military"),
         # Python is the base (22.10.2026): a frontend title without it is never opened.
@@ -92,6 +103,8 @@ def test_title_rejects(title, company, reason):
         "AEM Full Stack Developer",
         "Technical (Python) Support Engineer",
         "AI Research Scientist",
+        "Python Developer (SEO tools)",  # Python in the title: another trade's domain, not its job
+        "Python Engineer, SAP integrations",
         "Middle Python Developer",
         "Python Developer",
         "Software Engineer",
@@ -370,6 +383,47 @@ def test_an_ai_title_is_worth_a_look_without_a_stack_in_the_text():
 
     assert verdict.moderation == "review"
     assert verdict.warnings == ["no_python"]
+
+
+_AI_NO_PYTHON = "Build production systems with large models for our clients. " * 5
+
+
+@pytest.mark.parametrize(
+    "title,years,moderation",
+    [
+        ("AI Backend Developer (strong Junior / Middle)", None, "sent"),
+        ("AI-Native Developer (Web)", 1, "sent"),
+        ("AI-First Engineer", 2, "sent"),
+        ("AI App Developer", 0, "sent"),
+        ("AI-розробник", 1, "sent"),
+        ("Junior AI Dev", None, "sent"),
+        ("LLM-First Engineer", 1, "sent"),
+        ("AI‑First Engineer", 1, "sent"),  # a non-breaking hyphen
+        ("AI-First Engineer", 3, "review"),  # the third year needs Python
+        ("Middle/Senior AI Engineer", 3, "review"),  # the years win over the title
+        ("AI Solution Engineer", None, "review"),  # the level is unknown
+        ("AI Specialist", 0, "review"),  # not a coding job by its title
+        ("AI Automation Specialist", 1, "review"),
+        ("Founding AI Engineer", 1, "review"),  # an early startup is never above "review"
+    ],
+)
+def test_an_ai_coding_title_of_his_level_is_sent_without_python(title, years, moderation):
+    verdict = evaluate(Job(title=title, description=_AI_NO_PYTHON, required_years=years))
+
+    assert verdict.moderation == moderation
+    assert "no_python" in verdict.warnings
+
+
+def test_ai_first_is_not_a_startups_first_engineer():
+    ai_first = evaluate(Job(title="Middle AI-First Engineer", description=_AI_NO_PYTHON))
+    startup = evaluate(Job(title="Middle AI Engineer", description="You will be our first engineer. " + _AI_NO_PYTHON))
+
+    assert "early_startup" not in ai_first.warnings
+    assert "early_startup" in startup.warnings and startup.moderation == "review"
+
+
+def test_an_ai_title_whose_page_did_not_load_stays_in_review():
+    assert evaluate(Job(title="Junior AI Developer", description="")).moderation == "review"
 
 
 def test_a_python_title_with_a_known_level_is_on_target_without_a_frontend():
