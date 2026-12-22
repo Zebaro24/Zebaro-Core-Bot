@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.42.0 — 2026-12-22
+
 ### Added
 
 - The statistics are open to the owner's MCP server too: Claude can answer which CV brings people and how Bento
