@@ -68,6 +68,13 @@ def visitor_hash(salt: bytes, *parts: str) -> str:
     return hmac.new(salt, "\n".join(parts).encode(), hashlib.sha256).hexdigest()[:16]
 
 
+async def limit_key(service: Service, delivery: Delivery, day: str) -> str:
+    """Who the rate limit counts: the network alone, since a sender picks their own User-Agent. Lives in
+    memory only. Without an address, or for a service with a key, it is the service itself."""
+    address = None if delivery.key else network(delivery.ip or "")
+    return visitor_hash(await day_salt(day), "limit", address) if address else service.slug
+
+
 async def visitor_of(service: Service, delivery: Delivery, day: str) -> str | None:
     if delivery.key:
         # The address is the service's own server, not a person's: only its user id counts.

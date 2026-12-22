@@ -11,6 +11,11 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+### Fixed
+
+- Analytics: the limit on events counts by address, so a script cannot get around it by changing its
+  browser name, and a flood on one site no longer blocks the others.
+
 ## v0.40.0 — 2026-12-22
 
 ### Added

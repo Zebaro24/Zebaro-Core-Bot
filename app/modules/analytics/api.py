@@ -25,8 +25,9 @@ router = APIRouter()
 
 MAX_BODY = 8192  # the site cuts the browser's part at 2 KB; the rest is the envelope
 
-# A person clicks far less than this; a loop on a page or a script stops here.
-rate_limit = ContactRateLimit(window_s=60, per_sender=60, overall=600)
+# Per network: a few people of one office fit, a loop on a page or a script stops here. Every service has
+# its own overall budget, so a flood of one does not silence the others.
+rate_limits = {s.slug: ContactRateLimit(window_s=60, per_sender=120, overall=600) for s in registry.SERVICES}
 
 
 def _check_access(request: Request) -> None:
@@ -75,9 +76,10 @@ async def analytics_event(request: Request) -> dict[str, bool]:
 
     now = datetime.now(UTC)
     try:
-        visitor = await service.visitor_of(sender, delivery, service.berlin_day(now))
-        if not rate_limit.allow(visitor or sender.slug, time.monotonic()):
+        day = service.berlin_day(now)
+        if not rate_limits[sender.slug].allow(await service.limit_key(sender, delivery, day), time.monotonic()):
             raise HTTPException(status_code=429, detail="Too many events")
+        visitor = await service.visitor_of(sender, delivery, day)
         await service.record(sender, delivery, visitor, now)
     except UNAVAILABLE as e:
         # Only the kind of error: SQLAlchemy's text carries the row.

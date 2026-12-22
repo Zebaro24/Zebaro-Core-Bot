@@ -59,7 +59,7 @@ The whole body is at most 8 KB.
 | `404` | came through the tunnel |
 | `413` | too large |
 | `422` | a field does not validate, or the service has no such event |
-| `429` | over 60 events a minute from one visitor (or service without one), or 600 overall |
+| `429` | over 120 events a minute from one address (or one service with a key), or 600 from one service |
 | `503` | the database is unavailable; the event is lost |
 
 ## What is kept

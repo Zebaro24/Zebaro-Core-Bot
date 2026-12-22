@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.modules.analytics import agent, api, registry, service
 from app.modules.analytics.models import AnalyticsEvent
+from app.modules.site_contact.service import ContactRateLimit
 
 TOKEN = "analytics-secret"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -37,10 +38,12 @@ def _fresh(mocker):
     mocked = mocker.patch.object(api, "settings")
     mocked.site_analytics_token = TOKEN
     mocked.debug = False
-    api.rate_limit.reset()
+    for limit in api.rate_limits.values():
+        limit.reset()
     service._salt = None
     yield mocked
-    api.rate_limit.reset()
+    for limit in api.rate_limits.values():
+        limit.reset()
     service._salt = None
 
 
@@ -191,10 +194,21 @@ async def test_a_large_body_is_refused(send):
 
 
 @pytest.mark.asyncio
-async def test_one_visitor_is_limited_and_others_are_not(post):
-    codes = [(await post()).status_code for _ in range(61)]
-    assert codes == [202] * 60 + [429]
+async def test_one_address_is_limited_whatever_browser_it_claims_and_others_are_not(post):
+    codes = [(await post(agent=f"{CHROME} v{i}")).status_code for i in range(121)]
+    assert codes == [202] * 120 + [429]
     assert (await post(ip="198.51.100.1")).status_code == 202
+
+
+@pytest.mark.asyncio
+async def test_a_flood_of_one_service_leaves_the_others_open(post):
+    api.rate_limits["zebaro-dev"].overall = 1
+    try:
+        assert [(await post(ip=f"198.51.100.{i}")).status_code for i in (1, 2)] == [202, 429]
+        bento = await post(origin="https://bento.zebaro.dev", event={"name": "demo_start"})
+        assert bento.status_code == 202
+    finally:
+        api.rate_limits["zebaro-dev"].overall = 600
 
 
 @pytest.mark.asyncio
@@ -203,6 +217,7 @@ async def test_a_service_without_a_site_sends_its_key(post, monkeypatch):
         slug="neko", title="Neko", events=("start",), key_sha256=hashlib.sha256(b"neko-key").hexdigest()
     )
     monkeypatch.setattr(registry, "SERVICES", (*registry.SERVICES, neko))
+    monkeypatch.setitem(api.rate_limits, "neko", ContactRateLimit())
     sent = {"origin": None, "key": "neko-key", "agent": "python-httpx/0.28"}
     assert (await post(event={"name": "start", "user": "42"}, **sent)).status_code == 202
     assert (await post(event={"name": "view"}, **sent)).status_code == 422  # no site, no pages
