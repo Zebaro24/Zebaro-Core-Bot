@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.41.1 — 2026-12-22
+
 ### Fixed
 
 - The bot takes Telegram updates only from Telegram: the webhook now checks the secret Telegram repeats in every
