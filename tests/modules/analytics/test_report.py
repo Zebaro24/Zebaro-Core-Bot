@@ -73,10 +73,9 @@ async def test_a_service_page(visits):
     assert _values(data["pages"]) == {"/": 2, "/work/bento": 1, "/work": 1}
     assert _values(data["devices"]) == {"desktop": 1, "mobile": 1}
     assert [step["visitors"] for step in data["funnel"]] == [2, 1, 1]
-    bento, pixel = data["projects"]
+    [bento] = data["projects"]
     assert bento == {"slug": "bento", "interested": 1, "followed": 1, "goal": 1}
-    # An event without a visitor counts as an event, not as a person.
-    assert pixel == {"slug": "pixel-battle", "interested": 0, "followed": 0, "goal": None}
+    # Pixel Battle was followed by nobody known: an event without a visitor is an event, not a person.
     assert data["now"]["events"]["project_open"] == 2
     assert data["series"][-1] == {"at": TODAY.isoformat(), "visitors": 1, "previous": 0}
     assert sum(column["previous"] for column in data["series"]) == 1
@@ -164,6 +163,17 @@ async def test_a_mark_that_leads_past_the_site_points_at_its_service(sql_db):
         await s.commit()
     [link] = (await report.overview(30))["links"]
     assert (link["ref"], link["service"]) == ("chat", "bento")
+
+
+@pytest.mark.asyncio
+async def test_invented_addresses_do_not_flood_the_projects(sql_db):
+    async with sql_db.session() as s:
+        s.add_all([_event(f"v{i}", path=f"/work/made-up-{i}") for i in range(200)])
+        s.add(_event("x", path="/work/a/b c"))
+        await s.commit()
+    projects = (await report.one_service(registry.SITE, 7))["projects"]
+    assert len(projects) <= report.PROJECTS + 1
+    assert "bento" in {p["slug"] for p in projects}
 
 
 def test_a_long_time_is_drawn_by_weeks():

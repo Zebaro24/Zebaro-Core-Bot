@@ -11,6 +11,12 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+### Fixed
+
+- The bot takes Telegram updates only from Telegram: the webhook now checks the secret Telegram repeats in every
+  request. Before, someone who knew the address and the owner's id could send commands in the owner's name.
+- Statistics: invented addresses of projects cannot slow the page down.
+
 ## v0.41.0 — 2026-12-22
 
 ### Added

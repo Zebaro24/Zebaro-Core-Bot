@@ -13,6 +13,7 @@ from app.interfaces.ds.service import DiscordService
 from app.interfaces.tg.commands import set_commands
 from app.interfaces.tg.handlers import get_chat_id, start
 from app.interfaces.tg.handlers.admin import services
+from app.interfaces.webhooks.routes.telegram import webhook_secret
 from app.interfaces.webhooks.setup import get_url_webhook_telegram, setup_telegram_webhook
 from app.modules.analytics.service import NIGHTLY_JOB_ID
 from app.modules.analytics.snapshot import nightly
@@ -160,7 +161,9 @@ async def start_bot() -> None:
             await dp.start_polling(bot)
         else:
             logger.info("Starting Telegram bot in webhook mode")
-            await bot.set_webhook(get_url_webhook_telegram(), drop_pending_updates=True)
+            await bot.set_webhook(
+                get_url_webhook_telegram(), drop_pending_updates=True, secret_token=webhook_secret(bot.token)
+            )
             while True:
                 await asyncio.sleep(3600)
     except asyncio.CancelledError:

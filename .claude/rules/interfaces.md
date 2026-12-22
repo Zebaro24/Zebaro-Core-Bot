@@ -25,6 +25,8 @@ interfaces/
   webhooks/             FastAPI app: main.py mounts the modules' routers, routes/telegram.py, /health
 ```
 
+- **An update is Telegram's only with the secret** (`routes/telegram.py:webhook_secret`, made from the bot's token, set in
+  `set_webhook`): `from_user` proves nothing without it. The handlers' admin checks stand on that.
 - **Telegram webhook answers at once**, the update is handled in a background task. Telegram does not
   send the next update until this one is answered — a long handler froze the whole bot. Locally
   (`DEBUG=True`) it is polling; behaviour that differs between the two is a bug.

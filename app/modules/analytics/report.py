@@ -24,8 +24,12 @@ from app.modules.analytics.service import BERLIN
 DAILY_UP_TO = 62  # days; a longer period is drawn by weeks
 TOP = 10
 FEED = 30
+PROJECTS = 30
 # What a table groups people by and a filter takes; `path` is "opened this page", the rest have one value each.
 FIELDS = ("ref", "source", "country", "device", "lang")
+
+_SLUG = re.compile(r"^[a-z0-9-]{1,60}$")
+_PROJECT_PAGE = re.compile(r"^/work/([a-z0-9-]{1,60})$")
 
 Person = tuple[str, str]  # (day, visitor)
 
@@ -168,26 +172,28 @@ def _projects(rows: list[Row], everything: list[Row]) -> list[dict[str, Any]]:
     """By slug; the site adds the titles and the projects nobody opened. `goal` is null for a project that is
     not a connected service."""
     connected = {service.slug: service for service in SERVICES if service is not SITE}
-    slugs = {row.path.removeprefix("/work/") for row in rows if row.path and row.path.startswith("/work/")}
-    slugs |= {str((row.props or {}).get("project")) for row in rows if row.event == "project_open"}
-    slugs |= connected.keys()
-    result = []
-    for slug in slugs:
-        opened = _people(rows, lambda row, s=slug: row.event == VIEW and row.path == f"/work/{s}")  # type: ignore[misc]
-        followed = _people(
-            rows,
-            lambda row, s=slug: row.event == "project_open" and (row.props or {}).get("project") == s,  # type: ignore[misc]
-        )
-        result.append(
-            {
-                "slug": slug,
-                # The project's link is on the home page too: some follow it without opening the page.
-                "interested": len(opened | followed),
-                "followed": len(followed),
-                "goal": len(_people(everything, _goal(connected[slug]))) if slug in connected else None,
-            }
-        )
-    return sorted(result, key=lambda p: (-p["interested"], p["slug"]))
+    opened: dict[str, set[Person]] = {slug: set() for slug in connected}
+    followed: dict[str, set[Person]] = {}
+    # One pass: the addresses are the visitors' to invent, and there may be thousands of them.
+    for row in rows:
+        if row.person is None:
+            continue
+        if row.event == VIEW and (page := _PROJECT_PAGE.match(row.path or "")):
+            opened.setdefault(page[1], set()).add(row.person)
+        elif row.event == "project_open" and _SLUG.match(slug := str((row.props or {}).get("project"))):
+            followed.setdefault(slug, set()).add(row.person)
+    result: list[dict[str, Any]] = [
+        {
+            "slug": slug,
+            # The project's link is on the home page too: some follow it without opening the page.
+            "interested": len(opened.get(slug, set()) | followed.get(slug, set())),
+            "followed": len(followed.get(slug, set())),
+            "goal": len(_people(everything, _goal(connected[slug]))) if slug in connected else None,
+        }
+        for slug in opened.keys() | followed.keys()
+    ]
+    result.sort(key=lambda p: (-p["interested"], p["slug"]))
+    return [p for i, p in enumerate(result) if i < PROJECTS or p["slug"] in connected]
 
 
 def _feed(rows: list[Row]) -> list[dict[str, Any]]:
