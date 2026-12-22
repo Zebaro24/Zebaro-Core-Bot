@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.41.2 — 2026-12-22
+
 ### Changed
 
 - Bento's key for its hourly numbers is replaced with a new one, now set on Bento's side too.
