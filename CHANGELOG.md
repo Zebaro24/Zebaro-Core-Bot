@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.39.0 — 2026-12-22
+
 - **AI vacancies without Python in the text come as 🔥 when they are the owner's level**: a developer or
   engineer title, junior / middle or up to 2 years (the years win when both are given), not an early
   startup. They used to sink in the day's 👀 list; the "Python в тексте нет" warning stays on the card.
