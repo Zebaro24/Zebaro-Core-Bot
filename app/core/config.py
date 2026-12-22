@@ -41,6 +41,8 @@ class Settings(BaseSettings):
 
     # Shared secret with zebaro.dev's contact form; empty = the endpoint refuses everything.
     site_contact_token: str = ""
+    # Shared secret with zebaro.dev's server for visits and events (/analytics/*); empty = refused.
+    site_analytics_token: str = ""
 
     # Claude's notifications from the owner's PC (/notify, docs/contracts/notify.md); empty = refused.
     notify_api_token: str = ""

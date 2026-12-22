@@ -19,6 +19,7 @@ from sqlalchemy.pool import NullPool
 
 @pytest_asyncio.fixture
 async def sql_db(tmp_path, monkeypatch):
+    import app.modules.analytics.models
     import app.modules.jobs.models
     import app.modules.vpn.traffic  # noqa: F401
     from app.core import sql

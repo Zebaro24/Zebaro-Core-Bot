@@ -14,6 +14,7 @@ from app.interfaces.tg.commands import set_commands
 from app.interfaces.tg.handlers import get_chat_id, start
 from app.interfaces.tg.handlers.admin import services
 from app.interfaces.webhooks.setup import get_url_webhook_telegram, setup_telegram_webhook
+from app.modules.analytics.service import NIGHTLY_JOB_ID, nightly
 from app.modules.docker.tg import callbacks as docker_callbacks
 from app.modules.docker.tg import handlers as docker_handlers
 from app.modules.github.client import GithubApp
@@ -120,6 +121,8 @@ async def start_bot() -> None:
         github_notification.github_sweep, "interval", minutes=github_notification.SWEEP_MINUTES, args=[bot],
         id=github_notification.SWEEP_JOB_ID, max_instances=1, coalesce=True,
     )  # fmt: skip
+    # Analytics: yesterday's salt and events past their time go (modules/analytics/service.py).
+    scheduler.add_job(nightly, "cron", hour=0, minute=1, id=NIGHTLY_JOB_ID)
     # Once, when the web server is surely up: Monobank checks the URL the moment it is set.
     scheduler.add_job(ensure_webhook, "date", run_date=datetime.now() + timedelta(seconds=30), args=[bot])
     # After the webhook check: both use client-info, which answers once a minute.

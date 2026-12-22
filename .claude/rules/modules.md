@@ -24,6 +24,9 @@ modules/
                   status/   status (writes), reasons, journal (SQL), silence (S3), backfill
                   report/   query (the Jobs API's reads: filters, cursor), funnel, events (the funnel by=event), digest (+ market, mine), words
   site_contact/   zebaro.dev contact form: model + rate limit (POST /site/contact)
+  analytics/      visits and events of the owner's sites: registry (the one list of services: domains, events,
+                  key hashes), models (the event as sent and as kept), agent (bots, device, browser), service
+                  (the day's salt in kv `analytics_salt`, the visitor's hash, 24 months of keeping)
   notify/         Claude's notifications: model + SQL records of live messages (/notify, tg/notifications.py)
   spotify/        family plan: monobank client, sync, ledger (pure), schedule, report
   vpn/            wg-easy API client, addresses 10.0.0.x, profiles, traffic, installer/ (EXE)
@@ -43,7 +46,7 @@ modules/
 
 - **GitHub**: one App webhook for every repo of the account, no hook per repo; the service never imports an
   interface — Telegram delivery is `modules/github/tg/notifications.py`, HTML `modules/github/tg/formatters.py`.
-- **The Jobs API, `/site/contact` and the Watch API are contracts** (consumers: MCP, the site, the
+- **The Jobs API, `/site/contact`, `/analytics/*` and the Watch API are contracts** (consumers: MCP, the site, the
   watch): a change starts in `../docs/contracts.md` — this side first, then the consumer.
 
 Storage, the service manager, Playwright and the VPN's server side: `infra.md`. Vacancy status

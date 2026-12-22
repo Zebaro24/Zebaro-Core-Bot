@@ -15,6 +15,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import app.modules.analytics.models
 import app.modules.github.store
 import app.modules.notify.service  # noqa: F401 — its table is in the migrations too
 from app.core import sql

@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.core.config import settings
 from app.interfaces.webhooks.routes.endpoints import router
+from app.modules.analytics.api import router as analytics_router
 from app.modules.jobs.api import PREFIX as JOBS_PREFIX
 from app.modules.jobs.api import ApiError, api_error_handler, validation_error_handler
 from app.modules.jobs.api import public_router as jobs_public_router
@@ -37,6 +38,8 @@ app.add_exception_handler(ApiError, api_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 # zebaro.dev's contact form, from the site container inside the compose network only.
 app.include_router(site_router, prefix="/site", tags=["site"])
+# Visits and events of the owner's sites, from the site container too (docs/contracts/analytics.md).
+app.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
 # Claude's notifications from the owner's PC (docs/contracts/notify.md): public, Bearer only.
 app.include_router(notify_router, prefix="/notify", tags=["notify"])
 # The owner's watch, through Zepp on the phone (docs/contracts/watch-api.md): public, Bearer only.

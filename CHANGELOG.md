@@ -11,6 +11,12 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+### Added
+
+- Analytics of the owner's sites, starting with zebaro.dev: page views, CV downloads, contact messages and
+  clicks through to projects are collected without cookies and without keeping IP addresses. The dashboard
+  comes next; the bot itself shows nothing new yet.
+
 ## v0.39.0 — 2026-12-22
 
 - **AI vacancies without Python in the text come as 🔥 when they are the owner's level**: a developer or

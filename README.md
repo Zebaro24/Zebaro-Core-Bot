@@ -38,6 +38,7 @@ Multi-platform automation bot: Telegram, Discord, FastAPI webhooks, Docker contr
 - Routes under `/webhook/github` and `/webhook/telegram`; public `/jobs/r/<id>` (click-tracked vacancy links) and `/health`
 - Jobs API under `/jobs/*` for the MCP's `jobs_*` tools: vacancy list with whole-word filters and cursor paging, one vacancy in full, the funnel (by source, stack, search, week), the weekly digest's numbers. Contract: [`docs/contracts/jobs-api.md`](docs/contracts/jobs-api.md)
 - `POST /site/contact` — zebaro.dev's contact form → a Telegram message with a reply button; bearer token, compose network only (404 through the public tunnel), 5 messages an hour per sender
+- `POST /analytics/event` — visits and events of the owner's sites, passed on by zebaro.dev's server: no cookies, the IP only as a hash whose salt changes daily, bots dropped, kept 24 months; bearer token, compose network only. Contract: [`docs/contracts/analytics.md`](docs/contracts/analytics.md)
 - Telegram updates are answered at once and handled in the background
 
 **Job Search & Scraping**
@@ -165,6 +166,7 @@ See `scripts/README.md` for the release and production helpers.
 | `WEBHOOK_URL` | yes | — | Public base URL for webhooks and vacancy links |
 | `JOBS_API_TOKEN` | no | empty (endpoints refuse) | Bearer token for the Jobs API (`/jobs/*` except `/jobs/r/<id>`), the MCP's client |
 | `SITE_CONTACT_TOKEN` | no | empty (endpoint refuses) | Shared with zebaro.dev (`CONTACT_TOKEN` there) for `/site/contact` |
+| `SITE_ANALYTICS_TOKEN` | no | empty (endpoint refuses) | Shared with zebaro.dev (`ANALYTICS_TOKEN` there) for `/analytics/*` |
 | `NOTIFY_API_TOKEN` | no | empty (endpoint refuses) | Bearer token for `/notify` — Claude's notifications from the owner's PC (`docs/contracts/notify.md`) |
 | `WATCH_API_TOKEN` | no | empty (endpoints refuse) | Bearer token for `/watch/*` — the owner's watch, through Zepp on the phone (`docs/contracts/watch-api.md`) |
 | `POSTGRES_PASSWORD` | yes for compose | — | Role `zebaro_core` of `zebaro-core-pg`; set once — read on the first start only, URL-safe |
