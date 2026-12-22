@@ -41,7 +41,7 @@ SERVICES: tuple[Service, ...] = (
         domains=("bento.zebaro.dev",),
         events=("demo_start",),
         goals=("demo_start",),
-        key_sha256="6aa05a768bb9c7a062c1eedc114ea67da67fd59f7d938b39efc100f33c148831",
+        key_sha256="6c071f63ec628a275d7144951470b206c7d92eefa1d4338f52437dac1a9774f7",
     ),
 )
 SITE = SERVICES[0]
