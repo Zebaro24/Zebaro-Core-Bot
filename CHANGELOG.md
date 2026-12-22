@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.40.0 — 2026-12-22
+
 ### Added
 
 - Analytics of the owner's sites, starting with zebaro.dev: page views, CV downloads, contact messages and
