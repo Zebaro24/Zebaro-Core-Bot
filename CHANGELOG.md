@@ -11,6 +11,8 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+## v0.41.0 — 2026-12-22
+
 ### Added
 
 - Sign-in to zebaro.dev through the bot: the site shows a code, the bot asks «✅ Войти» / «⛔ Отклонить». Only the
