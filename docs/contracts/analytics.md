@@ -48,6 +48,13 @@ verbatim copy of this file in `docs/contracts/analytics.md`.
 
 The whole body is at most 8 KB.
 
+## The address bar
+
+`z.js` reads `ref` and `utm_*` while it loads and never changes the address. Each site takes them out of its own
+address bar after that, so that a copied link does not carry the mark to someone else, and does it even when
+`z.js` is blocked. Other parameters and the hash stay as they are. zebaro.dev: `src/lib/clean-address.ts`;
+Bento: on its side. `z.js` must have run first: a site that cleans earlier loses the mark.
+
 ## Answers
 
 | Status | When |
