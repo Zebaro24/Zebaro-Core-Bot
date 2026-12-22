@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.modules.jobs.status.journal  # noqa: F401 — registers the tables on Base.metadata
 import app.modules.jobs.models  # noqa: F401
-import app.modules.analytics.models  # noqa: F401
+import app.modules.analytics.snapshot  # noqa: F401 — its models and the events'
+import app.modules.login.service  # noqa: F401
 import app.modules.vpn.traffic  # noqa: F401
 import app.modules.github.store  # noqa: F401
 import app.modules.notify.service  # noqa: F401

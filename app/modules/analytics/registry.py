@@ -20,6 +20,7 @@ class Service:
     title: str
     domains: tuple[str, ...] = ()
     events: tuple[str, ...] = ()
+    goals: tuple[str, ...] = ()  # of `events`: what the owner wants a visitor to do
     key_sha256: str = ""
 
     def accepts(self, event: str) -> bool:
@@ -32,12 +33,25 @@ SERVICES: tuple[Service, ...] = (
         title="zebaro.dev",
         domains=("zebaro.dev",),
         events=("cv_download", "contact_sent", "project_open"),
+        goals=("cv_download", "contact_sent"),
     ),
-    Service(slug="bento", title="Bento", domains=("bento.zebaro.dev",), events=("demo_start",)),
+    Service(
+        slug="bento",
+        title="Bento",
+        domains=("bento.zebaro.dev",),
+        events=("demo_start",),
+        goals=("demo_start",),
+        key_sha256="6aa05a768bb9c7a062c1eedc114ea67da67fd59f7d938b39efc100f33c148831",
+    ),
 )
+SITE = SERVICES[0]
 
 # `pnpm dev` of the site against a local bot (DEBUG=True); production never takes it.
 _DEV_ORIGIN = "http://localhost:3000"
+
+
+def by_slug(slug: str) -> Service | None:
+    return next((s for s in SERVICES if s.slug == slug), None)
 
 
 def by_origin(origin: str, debug: bool = False) -> Service | None:

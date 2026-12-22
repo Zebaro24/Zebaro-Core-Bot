@@ -69,6 +69,49 @@ Bento: on its side. `z.js` must have run first: a site that cleans earlier loses
 | `429` | over 120 events a minute from one address (or one service with a key), or 600 from one service |
 | `503` | the database is unavailable; the event is lost |
 
+## Reading
+
+`POST /analytics/stats`, the same access, plus `X-Session: <session>` of the signed-in owner (`login.md`): the
+bot checks it itself, so a mistake on the site opens nothing. `403` — not signed in, `404` — no such service.
+
+```json
+{"service": "bento", "days": 30, "field": "ref", "value": "cv-python"}
+```
+
+- `service` missing → the overview: every service on its own, the links and how many people did something
+  (`acted`; `service` is the one most of them came to), the way from the site to each service. There is no sum over services.
+- `days`: 1, 7, 30, or 0 for all time (no `before`, as in a period whose
+  predecessor began before the service was counted). The series is by hours for one day, by weeks
+  over 62 days, else by days (`period.unit`). Today's totals are compared with yesterday up to the same time.
+- `field` + `value` keep whole people — everything they did that day: `ref`, `source`, `path`, `country`,
+  `device`, `lang`; an empty value is "unknown". A mark belongs to the person on every service.
+- A person counts once in each table, by their first known value; funnel steps are nested.
+- For the site also `projects` (by slug; `interested` opened the page or followed the link, `followed` of them
+  followed it) and `applications`: the owner's job applications in the columns of
+  the series. For a service that sends them, `snapshot`.
+
+## Snapshot — what a service says about itself
+
+`POST https://zebaro.dev/api/snapshot`, `Authorization: Bearer <the service's key>`, JSON up to 256 KB. The site
+passes it on to `POST /analytics/snapshot` as `{"key", "snapshot"}`. `202`, or `401` without a key, `403` for an
+unknown one, `413`, `422`, `429` (over 10 a minute), `503`.
+
+```json
+{"metrics": [{"key": "clients", "title": "Клиенты", "value": 14}, {"key": "active", "title": "Активны за 7 дней", "value": 9}],
+ "chart": "active",
+ "funnel": [{"title": "Создал аккаунт", "value": 14}, {"title": "Вернулся через неделю", "value": 9}],
+ "columns": [{"key": "spaces", "title": "Пространства"}, {"key": "tasks", "title": "Задачи"}],
+ "people": [{"name": "@anna", "last_active": "2026-12-22", "values": {"spaces": 3, "tasks": 214}}]}
+```
+
+- The service names its own numbers and columns; the dashboard shows what comes, titles in Russian. Up to
+  12 metrics, 6 steps, 8 columns, 500 people; keys `^[a-z][a-z0-9_]{0,23}$`, titles to 40 characters.
+- `metrics` is required; `chart` names the metric drawn by weeks.
+- **Counts only**: never the content of what people keep there. The people are signed-in accounts, and nothing
+  ties them to the anonymous visitors.
+- Send it once an hour, whole each time. The day's last totals are kept for 24 months, the list of people only as last
+  sent: whoever deleted the account is gone with the next one.
+
 ## What is kept
 
 One row an event in `analytics_events`: time, day (Europe/Berlin), service, event, path, source, ref, utm,

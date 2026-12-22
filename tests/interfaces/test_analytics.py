@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
-from app.modules.analytics import agent, api, registry, service
+from app.modules.analytics import agent, api, registry, service, snapshot
 from app.modules.analytics.models import AnalyticsEvent
 from app.modules.site_contact.service import ContactRateLimit
 
@@ -258,7 +258,7 @@ async def test_the_night_deletes_what_is_older_than_24_months(sql_db):
         for day in ("2020-01-01", today):
             s.add(AnalyticsEvent(at=0, day=day, service="zebaro-dev", event="view"))
         await s.commit()
-    await service.nightly()
+    await snapshot.nightly()
     assert [row.day for row in await _rows()] == [today]
     assert (await sql_db.kv_get(service.SALT_KEY))["day"] == today
 

@@ -15,7 +15,7 @@ what belongs to no module.
 modules/<x>/tg/         formatters (HTML lives HERE, never in the module's core), keyboards, handlers,
                         callbacks, notifications — jobs/tg has formatters/, handlers/, notifications/ packages
 modules/<x>/api.py      FastAPI routes a consumer calls: jobs (/jobs/*, Jobs API), notify (/notify),
-                        site_contact (/site/contact), analytics (/analytics/*), watch (/watch/*)
+                        site_contact (/site/contact), analytics (/analytics/*), login (/login/*), watch (/watch/*)
 modules/<x>/webhook.py  incoming webhooks: github (/webhook/github), spotify (/webhook/monobank)
 interfaces/
   tg/main.py            the dispatcher: includes every router, registers the scheduler jobs

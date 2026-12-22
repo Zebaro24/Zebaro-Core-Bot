@@ -11,6 +11,7 @@ from app.modules.jobs.api import PREFIX as JOBS_PREFIX
 from app.modules.jobs.api import ApiError, api_error_handler, validation_error_handler
 from app.modules.jobs.api import public_router as jobs_public_router
 from app.modules.jobs.api import router as jobs_router
+from app.modules.login.api import router as login_router
 from app.modules.notify.api import router as notify_router
 from app.modules.site_contact.api import router as site_router
 from app.modules.watch.api import router as watch_router
@@ -40,6 +41,8 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(site_router, prefix="/site", tags=["site"])
 # Visits and events of the owner's sites, from the site container too (docs/contracts/analytics.md).
 app.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
+# The owner's sign-in to zebaro.dev (docs/contracts/login.md), from the site container only.
+app.include_router(login_router, prefix="/login", tags=["login"])
 # Claude's notifications from the owner's PC (docs/contracts/notify.md): public, Bearer only.
 app.include_router(notify_router, prefix="/notify", tags=["notify"])
 # The owner's watch, through Zepp on the phone (docs/contracts/watch-api.md): public, Bearer only.

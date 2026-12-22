@@ -16,6 +16,7 @@ Worked on from the workspace (`../CLAUDE.md`). Name this repo in every call: `gi
 | The Notify API — **owned here**, called by the Claude harness | `docs/contracts/notify.md`     |
 | `/site/contact` — **owned here**, mirrored in the site        | `docs/contracts/site-contact.md` |
 | `/analytics/*` — **owned here**, mirrored in the site         | `docs/contracts/analytics.md` |
+| `/login/*` — **owned here**, mirrored in the site             | `docs/contracts/login.md`      |
 | The Watch API — **owned here**, mirrored in the watch         | `docs/contracts/watch-api.md`  |
 
 ## Layout
@@ -28,7 +29,7 @@ app/core/          config (pydantic-settings; version from pyproject.toml), sql 
                    compose, SQLite in tests; Json/UtcDateTime types, kv), scheduler (APScheduler, TZ),
                    playwright (the browser container), ServiceManager (state in services.json) — knows no module
 app/modules/<x>/   one package per domain: its core at the top, tg/ (formatters, keyboards, handlers,
-                   notifications), api.py (routes others call), webhook.py — analytics, docker, github, jobs, notify,
+                   notifications), api.py (routes others call), webhook.py — analytics, docker, github, jobs, login, notify,
                    site_contact, speedtest, spotify, tuya, vpn, watch
 app/interfaces/    assembly only: tg/main.py (routers, scheduler jobs), ds, webhooks/main.py (mounts the routes)
 scripts/           gate.py (= CI), release.py, dev.bat, prod.bat, home_proxy.py (owner's PC)

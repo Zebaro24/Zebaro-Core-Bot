@@ -26,7 +26,10 @@ modules/
   site_contact/   zebaro.dev contact form: model + rate limit (POST /site/contact)
   analytics/      visits and events of the owner's sites: registry (the one list of services: domains, events,
                   key hashes), models (the event as sent and as kept), agent (bots, device, browser), service
-                  (the day's salt in kv `analytics_salt`, the visitor's hash, 24 months of keeping)
+                  (the day's salt in kv `analytics_salt`, the visitor's hash, 24 months of keeping), report (the dashboard: people = visitor + day), snapshot (a service's own
+                  numbers and people, the nightly clean-up), access (who may call: the site's server)
+  login/          the owner's sign-in to zebaro.dev through the bot: service (requests in memory, sessions as
+                  SHA-256 in SQL), tg/ (/start login_<id>, the owner's tap) + /login/* routes
   notify/         Claude's notifications: model + SQL records of live messages (/notify, tg/notifications.py)
   spotify/        family plan: monobank client, sync, ledger (pure), schedule, report
   vpn/            wg-easy API client, addresses 10.0.0.x, profiles, traffic, installer/ (EXE)

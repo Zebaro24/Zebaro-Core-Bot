@@ -11,6 +11,13 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+### Added
+
+- Sign-in to zebaro.dev through the bot: the site shows a code, the bot asks «✅ Войти» / «⛔ Отклонить». Only the
+  owner can confirm; a session lasts 30 days.
+- The statistics behind zebaro.dev/stats: each project on its own, the links that work, the way from the site to
+  Bento, job applications next to visits; a service can send its own numbers and the list of its people.
+
 ### Fixed
 
 - Analytics: the limit on events counts by address, so a script cannot get around it by changing its

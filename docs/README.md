@@ -13,6 +13,7 @@ Grep the **Code** column for a source path to find the page that documents it.
 | `contracts/jobs-api.md` | The Jobs API — owned here, mirrored in Zebaro-Core-MCP | the jobs interface and service |
 | `contracts/notify.md` | The Notify API the Claude harness calls | `app/modules/notify/service.py` |
 | `contracts/analytics.md` | The analytics API — owned here, mirrored in Zebaro-Core-Site | `app/modules/analytics/**` |
+| `contracts/login.md` | The owner's sign-in to zebaro.dev — owned here, mirrored in Zebaro-Core-Site | `app/modules/login/**` |
 | `design/status-write.md` | Analysis of status writes (Jobs API, part B) | — |
 
 A big document is a folder: one section per file, the folder's `README.md` is its index.

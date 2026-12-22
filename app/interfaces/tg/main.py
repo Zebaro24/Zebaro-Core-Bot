@@ -14,7 +14,8 @@ from app.interfaces.tg.commands import set_commands
 from app.interfaces.tg.handlers import get_chat_id, start
 from app.interfaces.tg.handlers.admin import services
 from app.interfaces.webhooks.setup import get_url_webhook_telegram, setup_telegram_webhook
-from app.modules.analytics.service import NIGHTLY_JOB_ID, nightly
+from app.modules.analytics.service import NIGHTLY_JOB_ID
+from app.modules.analytics.snapshot import nightly
 from app.modules.docker.tg import callbacks as docker_callbacks
 from app.modules.docker.tg import handlers as docker_handlers
 from app.modules.github.client import GithubApp
@@ -34,6 +35,7 @@ from app.modules.jobs.tg.handlers import stats as job_stats
 from app.modules.jobs.tg.notifications.digest import job_stats_notification
 from app.modules.jobs.tg.notifications.search import job_notification
 from app.modules.jobs.tg.notifications.status import SYNC_JOB_ID, SYNC_MINUTES, sync_job_messages
+from app.modules.login.tg import handlers as login
 from app.modules.notify.service import SWEEP_JOB_ID, SWEEP_MINUTES
 from app.modules.notify.tg import notifications as notify
 from app.modules.speedtest.tg import handlers as speedtest_handlers
@@ -72,6 +74,8 @@ async def start_bot() -> None:
     dp = Dispatcher()
 
     # Routers
+    # Before /start: the site's sign-in is /start login_<id>.
+    dp.include_router(login.router)
     # Before /start (the invite is /start sp_<code>) and the admin routers (they refuse others).
     dp.include_router(spotify_member.router)
     dp.include_router(start.router)

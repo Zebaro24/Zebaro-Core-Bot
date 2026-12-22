@@ -9,19 +9,14 @@ import asyncio
 import hashlib
 import hmac
 import ipaddress
-import logging
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
-
-from sqlalchemy import delete
 
 from app.core import sql
 from app.modules.analytics import agent
 from app.modules.analytics.models import AnalyticsEvent, Delivery
 from app.modules.analytics.registry import Service
-
-logger = logging.getLogger("services.analytics")
 
 BERLIN = ZoneInfo("Europe/Berlin")
 KEEP_DAYS = 730  # 24 months
@@ -108,16 +103,3 @@ async def record(service: Service, delivery: Delivery, visitor: str | None, now:
             )
         )
         await s.commit()
-
-
-async def nightly() -> None:
-    """Just after midnight: yesterday's salt goes even if nobody comes today, and so do old events."""
-    now = datetime.now(UTC)
-    oldest = berlin_day(now - timedelta(days=KEEP_DAYS))
-    try:
-        await day_salt(berlin_day(now))
-        async with sql.session() as s:
-            await s.execute(delete(AnalyticsEvent).where(AnalyticsEvent.day < oldest))
-            await s.commit()
-    except sql.UNAVAILABLE as e:
-        logger.warning("Analytics clean-up failed: %s", type(e).__name__)
