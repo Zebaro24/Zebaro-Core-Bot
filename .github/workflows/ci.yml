@@ -4,7 +4,8 @@ name: CI
 # CI runs THE SAME command as a local check: scripts/gate.py --strict. A pipeline that re-implements
 # the checks drifts from the local one, and "green for me, red in CI" becomes a regular event.
 #
-# One file for every stack: a step runs when its lock file is in the repo (poetry.lock → Python,
+# One file for every stack: a step runs when its lock file is in the repo (poetry.lock → Python, at the
+# root or one Poetry project per folder in a monorepo;
 # pnpm-lock.yaml → Node, a playwright.config → Chromium). CD never runs the gate again: it waits for
 # this job's check — "Gate" — on the tag's commit.
 
@@ -41,20 +42,27 @@ jobs:
       # pipx is preinstalled on the runner; Python first, then Poetry, or Poetry lands on the
       # runner's system interpreter.
       - name: Install Poetry
-        if: hashFiles('poetry.lock') != ''
+        if: hashFiles('**/poetry.lock') != ''
         run: pipx install poetry
 
       - name: Cache Poetry
-        if: hashFiles('poetry.lock') != ''
+        if: hashFiles('**/poetry.lock') != ''
         uses: actions/cache@v6
         with:
           path: ~/.cache/pypoetry
-          key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock') }}
+          key: ${{ runner.os }}-poetry-${{ hashFiles('**/poetry.lock') }}
           restore-keys: ${{ runner.os }}-poetry-
 
+      # Every Poetry project the repo tracks — the root, or apps/* in a monorepo.
       - name: Install Python dependencies
-        if: hashFiles('poetry.lock') != ''
-        run: poetry install --no-interaction
+        if: hashFiles('**/poetry.lock') != ''
+        run: |
+          set -euo pipefail
+          for lock in $(git ls-files 'poetry.lock' '**/poetry.lock'); do
+            echo "::group::poetry install in $(dirname "$lock")"
+            poetry -C "$(dirname "$lock")" install --no-interaction
+            echo "::endgroup::"
+          done
 
       # ── Node projects (pnpm; the Node version from .nvmrc) ─────────────────────────────────────
       - uses: pnpm/action-setup@v6
@@ -73,6 +81,28 @@ jobs:
       - name: Install Chromium for e2e
         if: hashFiles('playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs') != ''
         run: pnpm exec playwright install --with-deps chromium
+
+      # ── Check caches ───────────────────────────────────────────────────────────────────────────
+      # mypy, ruff, eslint, tsc keep what they learned last run; without these every run starts from
+      # zero (mypy ~50 s, eslint ~45 s, tsc ~35 s in Bento). Restored from the newest run of this
+      # branch, then of main — a PR picks up main's. A wrong entry cannot turn a check green: mypy and
+      # tsc compare contents. eslint compares mtimes by default, which a checkout resets — its cache only
+      # helps with `eslint --cache --cache-strategy content`; tsc's with `incremental` in tsconfig.
+      # `.gate-cache/` is a gate's own memory (Bento's test timings), where it keeps one.
+      - name: Cache checks
+        uses: actions/cache@v6
+        with:
+          path: |
+            **/.mypy_cache
+            **/.ruff_cache
+            **/.eslintcache
+            **/*.tsbuildinfo
+            .gate-cache/
+            !**/node_modules/**
+          key: ${{ runner.os }}-checks-${{ hashFiles('**/poetry.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-checks-${{ hashFiles('**/poetry.lock', 'pnpm-lock.yaml') }}-
+            ${{ runner.os }}-checks-
 
       # ── The gate ───────────────────────────────────────────────────────────────────────────────
       - name: Gate

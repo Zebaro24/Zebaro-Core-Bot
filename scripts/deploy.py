@@ -9,12 +9,16 @@ differs — nothing is declared twice:
             the GitHub environment `prod` (secret first, then variable); with one (`${NAME:-…}`) it is
             written when set. CD itself provides APP_VERSION (the tag), APP_PORT (a variable) and
             DATA_DIR (below).
-  service   the one publishing `127.0.0.1:${APP_PORT…}:N`. After `up -d` CD waits on its compose
-            `healthcheck:` alone (Docker's own status: healthy → go on; unhealthy, exited or a restart
-            loop → roll back) — not `up --wait`, which waits for every service and would fail a deploy
-            whose app stops one of its own helpers on start. Then one GET on the health path must
-            report the released version. The block, the same in every project — a 2 s probe while
-            starting, so the deploy waits as long as the app needs; 30 s afterwards, which `docker ps` shows:
+  service   the one publishing `127.0.0.1:${APP_PORT…}:N`; GET on the health path through its port must
+            report the released version.
+  release   every service whose image carries `${APP_VERSION…}` — the containers this release runs.
+            After `up -d` CD waits on each by Docker's own status: one with a `healthcheck:` must turn
+            healthy; one without must keep running without restarts (or exit 0: a one-shot job).
+            Unhealthy, a non-zero exit or a restart loop → roll back. Helpers with a fixed image
+            (postgres, a browser) are not waited on — not `up --wait`, which waits for every service
+            and would fail a deploy whose app stops one of its own helpers on start. The block, the same
+            in every project — a 2 s probe while starting, so the deploy waits as long as the app
+            needs; 30 s afterwards, which `docker ps` shows:
                 healthcheck:
                   test: ["CMD", "python", "-c", "<GET /health with urllib, timeout 4>"]   # node: fetch()
                   interval: 30s
@@ -22,6 +26,25 @@ differs — nothing is declared twice:
                   retries: 3
                   start_period: 60s
                   start_interval: 2s
+  images    every service with a `build:` block is an image CD builds, each to its own `image:`; a
+            service that only names one of those images (a worker on the API's image) reuses it. No
+            `build:` anywhere → the repo's root Dockerfile → ghcr.io/<owner>/<repo>, as one image:
+                api:
+                  image: ghcr.io/<owner>/<name>:${APP_VERSION:-latest}
+                  build:                          # or `build: .` / `build: apps/api`
+                    context: .
+                    dockerfile: apps/api/Dockerfile
+                    target: runtime               # optional, a multi-stage Dockerfile's stage
+                    args:
+                      - PUBLIC_URL=${PUBLIC_URL:-https://example.org}/api
+            Inside `build:` only context, dockerfile, target and args — anything else is refused, never
+            skipped. Every image gets the release's tag X.Y.Z (+ latest): one version per repo. A build
+            arg's `${NAME}`s are resolved like compose does (inside the text, `:-` / `-` defaults) from
+            the environment's **variables** only, and one with no value and no default stops the build:
+            an empty one would bake `/api` instead of a URL. No secret reaches a build — a build arg stays
+            in the published image's layers. A migration that runs on start must work with the previous
+            release too: a rollback brings the old images back, never the old database. The server
+            never builds: it pulls.
   dir       /srv/<group>/<repo> — or /srv/<repo> without a group (the repo's name, lower-case).
   project   `name:` is the product: the group when there is one, else the repo's name. The repos of one
             product are one compose project — Docker, `docker compose ls` and every tool that groups by
@@ -42,14 +65,19 @@ differs — nothing is declared twice:
   lint (default)   the gate check — the file follows the standard: `name:` = the group, else the repo's name; every
                    published port `127.0.0.1:${APP_PORT…}:N`, exactly one service on APP_PORT; that
                    service has a `healthcheck:` and the image `<image>:${APP_VERSION…}`, never a fixed
-                   tag; no bare pass-through
+                   tag; a built image is `ghcr.io/<owner>/<name>:${APP_VERSION…}`, built by one service
+                   only, from a Dockerfile in the repo; every `${APP_VERSION}` image is one built here;
+                   no bare pass-through
                    in `environment:` (`- NAME` reads the shell, and CD has none — `- NAME=${NAME}`);
                    state only under ${DATA_DIR}. A line ending in `# deploy-lint: allow` is exempt.
   bundle <out>     CD only: <out>/ gets the files, `.env` (mode 600), `.ghcr` (the pull token) and
                    `.deploy.sh` — what the server runs, one deploy at a time per server: install →
-                   up → the service healthy → health reports the version → else the previous compose and
-                   .env come back.
+                   up → the release's services ready → health reports the version → else the previous
+                   compose and .env come back.
   get <key>        one value for the workflow: dir, service, health or data.
+  builds           CD only: the build matrix, one JSON line `{"include": [{service, context, dockerfile,
+                   target, image, args}]}` — the image without its tag, args one `NAME=value` per line,
+                   resolved from VARS_JSON (exit 1 on a missing one).
 
 Exit 0 = clean, 1 = violations / missing values, 2 = no compose file. Stdlib only.
 """
@@ -57,6 +85,7 @@ Exit 0 = clean, 1 = violations / missing values, 2 = no compose file. Stdlib onl
 import contextlib
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -123,12 +152,31 @@ def parse(root=None):
         m = re.match(r"^\s+([\w.-]+):\s*$", line)
         if m and (svc_indent is None or indent == svc_indent):
             svc_indent, current, block = indent, m.group(1), None
-            c["services"][current] = {"ports": [], "image": None, "line": where, "healthcheck": False}
+            c["services"][current] = {"ports": [], "image": None, "line": where, "healthcheck": False, "build": None}
             continue
         if current is None:
             continue
         if block and (indent < block_indent or (indent == block_indent and not stripped.startswith("-"))):
             block = None  # YAML lets a list sit at its key's indent: `ports:` / `- "…"` stay one block
+        if block == "build" and (indent > block_indent or stripped.startswith("-")):
+            build_line(c, c["services"][current]["build"], line, indent, where)
+            continue
+        m = re.match(r"^\s+build:\s*(.*?)\s*$", line)
+        if m and indent > (svc_indent or 0):
+            value = m.group(1).strip("'\"")
+            c["services"][current]["build"] = {
+                "context": value or ".",
+                "dockerfile": None,
+                "target": None,
+                "args": [],
+                "line": where,
+                "key_indent": None,
+                "in_args": False,
+            }
+            if value.startswith(("{", "[")):
+                c["problems"].append(f"{where}: `build: {value}` — write it as a block (context, dockerfile, …)")
+            block, block_indent = ("build", indent) if not value else (None, -1)
+            continue
         m = re.match(r"^\s+(ports|environment|volumes):\s*$", line)
         if m:
             block, block_indent = m.group(1), indent
@@ -171,6 +219,44 @@ def parse(root=None):
     return c
 
 
+BUILD_KEYS = ("context", "dockerfile", "target")
+
+
+def build_line(c, b, line, indent, where):
+    """One line inside a service's `build:` block: a key, or an item of its `args:`."""
+    stripped = line.strip()
+    if b["key_indent"] is None:
+        b["key_indent"] = indent
+    if b["in_args"] and (indent > b["key_indent"] or stripped.startswith("-")):
+        listed = stripped.startswith("-")
+        item = re.sub(r"^-\s*", "", stripped)
+        if listed:  # `- NAME=value`
+            name, sep, value = item.strip("'\"").partition("=")
+        else:  # `NAME: value`
+            name, sep, value = item.partition(":")
+            value = value.strip().strip("'\"")
+        name = name.strip()
+        if not sep or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+            c["problems"].append(f"{where}: build arg `{stripped}` — write `- NAME=value` (CD has no shell to read)")
+        elif re.search(r"(?<!\$)\$(?![{$])", value):
+            c["problems"].append(f"{where}: build arg {name} — write every reference as `${{NAME}}`")
+        else:
+            b["args"].append((name, value))
+        return
+    if indent != b["key_indent"]:
+        return
+    m = re.match(r"^\s+([\w-]+):\s*(.*?)\s*$", line)
+    key, value = (m.group(1), m.group(2).strip("'\"")) if m else (stripped, "")
+    b["in_args"] = key == "args"
+    if key in BUILD_KEYS and value:
+        b[key] = value
+    elif key != "args" or value:
+        c["problems"].append(
+            f"{where}: `{stripped}` in build: — CD builds from {', '.join(BUILD_KEYS)} and an `args:` block"
+            " only; anything else would be skipped, so it is refused"
+        )
+
+
 def repo_name(root=None):
     """The repo's name, lower-case: GitHub's in CI, the folder's locally (a clone keeps it)."""
     repo = os.environ.get("GITHUB_REPOSITORY", "").rpartition("/")[2]
@@ -187,6 +273,8 @@ def facts(c, root=None):
         "dir": f"{base}/{repo}" if group else base,
         "data": f"{base}/data" if base else None,
         "service": on_port[0] if len(on_port) == 1 else None,
+        # The containers of this release: CD waits on every one of them, helpers aside.
+        "release": [s for s, v in c["services"].items() if v["image"] and "${APP_VERSION" in v["image"][1]],
         "health": c["x"].get("health", "/health"),
         "files": [COMPOSE, *sorted({m for m in c["mounts"] if os.path.isfile(os.path.join(root, m))})],
     }
@@ -232,8 +320,59 @@ def lint(c, root=None):
                 f"{c['services'][service]['line']}: {service} has no `healthcheck:` — CD waits for it,"
                 f" and `docker ps` shows it (test: GET {health} inside the container)"
             )
+    errors += lint_images(c, root)
     if not health.startswith("/") or "'" in health:
         errors.append(f"{COMPOSE}: x-deploy.health {health!r} — a path, e.g. /health")
+    return errors
+
+
+def owner():
+    """The registry owner CD pushes under — GitHub's in CI; unknown locally."""
+    return os.environ.get("GITHUB_REPOSITORY", "").partition("/")[0].lower()
+
+
+def lint_images(c, root=None):
+    """The images CD builds: on ghcr under the repo's owner, the release's tag, one builder each, a
+    Dockerfile in the repo; every `${APP_VERSION}` image is one of them."""
+    errors, built, root = [], {}, root or ROOT
+    who = owner()
+    for name, v in c["services"].items():
+        b = v.get("build")
+        if not b:
+            continue
+        where, image = v["image"] or (b["line"], "")
+        if not re.match(r"^ghcr\.io/[a-z0-9._-]+/[a-z0-9._/-]+:\$\{APP_VERSION", image):
+            errors.append(
+                f"{where}: {name} is built here, so its image is ghcr.io/<owner>/<name>:${{APP_VERSION:-latest}}"
+                f" — lower-case, the registry CD pushes to and the server pulls from (got {image or 'none'})"
+            )
+            continue
+        base = image.split(":${")[0]
+        if who and not base.startswith(f"ghcr.io/{who}/"):
+            errors.append(f"{where}: {name} image {base} — CD's token pushes only under ghcr.io/{who}/")
+        if base in built:
+            errors.append(
+                f"{where}: {name} builds {base} too, like {built[base]} — one service builds an image,"
+                " the others name it without `build:`"
+            )
+        built.setdefault(base, name)
+        if not os.path.isdir(os.path.join(root, b["context"])):
+            errors.append(f"{b['line']}: {name} build context `{b['context']}` is not a directory of the repo")
+        dockerfile = os.path.join(b["context"], b["dockerfile"] or "Dockerfile")
+        if not os.path.isfile(os.path.join(root, dockerfile)):
+            errors.append(f"{b['line']}: {name} builds from `{dockerfile}`, which is not in the repo")
+    repo = repo_name(root)
+    for name, v in c["services"].items():
+        if not v["image"] or "${APP_VERSION" not in v["image"][1]:
+            continue
+        base = v["image"][1].split(":${")[0]
+        ours = base in built if built else base.lower().rsplit("/", 1)[-1] == repo
+        if not ours:
+            what = ", ".join(sorted(built)) if built else f"ghcr.io/<owner>/{repo} (the root Dockerfile)"
+            errors.append(
+                f"{v['image'][0]}: {name} runs {base} at the release's tag, but CD builds only {what}"
+                " — the deploy would pull an image nobody pushed"
+            )
     return errors
 
 
@@ -262,6 +401,7 @@ REMOTE = r"""#!/usr/bin/env bash
 set -euo pipefail
 DIR=__DIR__; SERVICE=__SERVICE__; HEALTH=__HEALTH__; VERSION=__VERSION__; PORT=__PORT__; GHCR_USER=__USER__
 FILES=(__FILES__)
+SERVICES=(__SERVICES__)
 cd "$DIR"
 umask 077
 # The pull token and its login never outlive this run, whichever way it ends.
@@ -284,41 +424,59 @@ mkdir -p "$DOCKER_CONFIG"
 # orphans, and that is the design, not a leftover. Never `--remove-orphans` here.
 export COMPOSE_IGNORE_ORPHANS=1
 
-# Waits on the compose healthcheck of $SERVICE alone — as long as the app needs to come up, not a fixed
-# timer. Not `up --wait`: that waits for every service, and a project may stop its own helpers on start
-# (the bot stops an infra switched off in /services), which would read as a failed deploy.
+# Waits on every container of this release (its image carries the release's tag) — as long as the app
+# needs to come up, not a fixed timer. With a healthcheck: healthy. Without: running and not restarting
+# for 10 s, or exited 0 (a one-shot job). Not `up --wait`: that waits for every service, and a project
+# may stop its own helpers on start (the bot stops an infra switched off in /services), which would read
+# as a failed deploy.
 ready() {
-  local cid state health restarts i
+  local s cid state health restarts code i waiting
+  declare -A calm=()
   for i in $(seq 1 120); do  # 2 s steps; the healthcheck's start_period and retries end it far sooner
-    cid=$(docker compose ps -aq "$SERVICE")
-    state=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || echo missing)
-    health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" \
-      2>/dev/null || echo missing)
-    restarts=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null || echo 0)
-    case "$health" in
-      healthy) return 0 ;;
-      unhealthy) echo "$SERVICE is unhealthy"; return 1 ;;
-      none) echo "$SERVICE has no healthcheck"; return 1 ;;
-    esac
-    case "$state" in exited|dead|missing) echo "$SERVICE is $state"; return 1 ;; esac
-    if [ "$restarts" -gt 2 ]; then echo "$SERVICE restarts in a loop ($restarts)"; return 1; fi
+    waiting=()
+    for s in "${SERVICES[@]}"; do
+      cid=$(docker compose ps -aq "$s")
+      state=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || echo missing)
+      health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" \
+        2>/dev/null || echo missing)
+      restarts=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null || echo 0)
+      code=$(docker inspect -f '{{.State.ExitCode}}' "$cid" 2>/dev/null || echo 1)
+      if [ "$restarts" -gt 2 ]; then echo "$s restarts in a loop ($restarts)"; return 1; fi
+      case "$state" in
+        dead|missing) echo "$s is $state"; return 1 ;;
+        exited)
+          if [ "$health" = none ] && [ "$code" = 0 ]; then continue; fi
+          echo "$s exited with code $code"; return 1 ;;
+      esac
+      case "$health" in
+        healthy) ;;
+        unhealthy) echo "$s is unhealthy"; return 1 ;;
+        none)
+          if [ "$state" = running ]; then calm[$s]=$(( ${calm[$s]:-0} + 1 )); else calm[$s]=0; fi
+          [ "${calm[$s]}" -ge 5 ] || waiting+=("$s") ;;
+        *) waiting+=("$s") ;;
+      esac
+    done
+    if [ "${#waiting[@]}" -eq 0 ]; then return 0; fi
     sleep 2
   done
-  echo "$SERVICE did not become healthy in 4 minutes"
+  echo "not ready in 4 minutes: ${waiting[*]}"
   return 1
 }
 
 # Then one look from the outside: the port cloudflared uses answers, with the version just released
 # (not an old container that happened to be healthy).
 healthy() {  # healthy <version>
-  local want="$1" body="" i cid restarts
+  local want="$1" body="" i s cid restarts
   for i in 1 2 3; do
     body=$(curl -fsS -m 5 "http://127.0.0.1:${PORT}${HEALTH}" 2>/dev/null || true)
     if printf '%s' "$body" | grep -Eq "\"version\": ?\"${want//./\\.}\""; then
-      cid=$(docker compose ps -q "$SERVICE")
-      restarts=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null || echo 99)
-      if [ "$restarts" -le 1 ]; then echo "health: $body"; return 0; fi
-      echo "$SERVICE restarted $restarts times"; return 1
+      for s in "${SERVICES[@]}"; do
+        cid=$(docker compose ps -aq "$s")
+        restarts=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null || echo 99)
+        if [ "$restarts" -gt 1 ]; then echo "$s restarted $restarts times"; return 1; fi
+      done
+      echo "health: $body"; return 0
     fi
     sleep 2
   done
@@ -344,7 +502,7 @@ if docker compose up -d --pull always && ready && healthy "$VERSION"; then
 fi
 
 echo "::error::$VERSION did not come up healthy"
-docker compose logs --tail 80 "$SERVICE" || true
+docker compose logs --tail 80 "${SERVICES[@]}" || true
 if [ -n "$previous" ]; then
   # Only a release this workflow deployed is restored: its .env carries every value. An older
   # deploy kept its secrets in the shell, and its compose without them would start broken.
@@ -426,8 +584,12 @@ def cmd_bundle(out):
     }.items():
         script = script.replace(key, shlex.quote(str(value)))
     script = script.replace("__FILES__", " ".join(shlex.quote(f) for f in files))
+    script = script.replace("__SERVICES__", " ".join(shlex.quote(s) for s in f["release"]))
     private(".deploy.sh", script)
-    print(f"bundle: {service} → {d}, {len(files)} file(s), {len(lines)} value(s) in .env")
+    print(
+        f"bundle: {service} → {d} (waits on {', '.join(f['release'])}), {len(files)} file(s),"
+        f" {len(lines)} value(s) in .env"
+    )
     return 0
 
 
@@ -444,6 +606,95 @@ def cmd_get(key):
     return 0
 
 
+def resolve(raw, variables, missing):
+    """A build arg's value, its `${NAME}`s filled the way compose fills them, from the environment's
+    variables: inside the text, `${NAME:-default}` (unset or empty), `${NAME-default}` (unset),
+    `${NAME:+alt}` / `${NAME+alt}`, `$$` for a literal `$`. A plain `${NAME}` or `${NAME:?…}` without a
+    value goes to `missing` — compose would put an empty string there and bake a broken URL."""
+
+    def one(m):
+        name, mod = m.group(1), m.group(2) or ""
+        value = variables.get(name)
+        value = None if value is None else str(value)
+        op = re.match(r"^(:?[-?+])", mod)
+        op, text = (op.group(1), mod[len(op.group(1)) :]) if op else ("", "")
+        if op in (":-", "-"):
+            return value if value or (op == "-" and value is not None) else text
+        if op in (":+", "+"):
+            return text if value or (op == "+" and value is not None) else ""
+        if value:
+            return value
+        missing.append(name)
+        return ""
+
+    return "$".join(REF_RE.sub(one, part) for part in raw.split("$$"))
+
+
+def builds(c, variables, missing):
+    """The build matrix: one entry per image this repo builds — every `build:` service, or else the root
+    Dockerfile as ghcr.io/<owner>/<repo>."""
+    out = []
+    for name, v in c["services"].items():
+        b = v.get("build")
+        if not b or not v["image"]:
+            continue
+        args = []
+        for arg, raw in b["args"]:
+            value = resolve(raw, variables, missing)
+            if "\n" in value:
+                raise ValueError(f"build arg {arg} of {name}: a value with a newline")
+            args.append(f"{arg}={value}")
+        out.append(
+            {
+                "service": name,
+                "context": b["context"],
+                "dockerfile": posixpath.normpath(posixpath.join(b["context"], b["dockerfile"] or "Dockerfile")),
+                "target": b["target"] or "",
+                "image": v["image"][1].split(":${")[0],
+                "args": "\n".join(args),
+            }
+        )
+    if not out:
+        repo = os.environ.get("GITHUB_REPOSITORY", "").lower() or f"<owner>/{repo_name()}"
+        out.append(
+            {
+                "service": repo.rpartition("/")[2],
+                "context": ".",
+                "dockerfile": "Dockerfile",
+                "target": "",
+                "image": f"ghcr.io/{repo}",
+                "args": "",
+            }
+        )
+    return out
+
+
+def cmd_builds():
+    c = parse()
+    errors = lint(c)
+    if errors:
+        for e in errors:
+            print(f"::error::{e}", file=sys.stderr)
+        return 1
+    # Variables only — a build arg stays in the published image's layers, so no secret is offered.
+    variables = json.loads(os.environ.get("VARS_JSON") or "{}")
+    missing = []
+    try:
+        matrix = builds(c, variables, missing)
+    except ValueError as e:
+        print(f"::error::{e}", file=sys.stderr)
+        return 1
+    if missing:
+        print(
+            f"::error::build args need {', '.join(sorted(set(missing)))}: no variable in environment prod and no"
+            " default. A build arg is baked into the published image — a secret never goes there.",
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps({"include": matrix}, separators=(",", ":")))
+    return 0
+
+
 def main(argv):
     if not argv or argv[0] == "lint":
         return cmd_lint()
@@ -451,6 +702,8 @@ def main(argv):
         return cmd_bundle(argv[1])
     if argv[0] == "get" and len(argv) == 2:
         return cmd_get(argv[1])
+    if argv[0] == "builds" and len(argv) == 1:
+        return cmd_builds()
     print(__doc__)
     return 2
 

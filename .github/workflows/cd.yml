@@ -11,15 +11,19 @@ name: CD
 #   SERVER_* is how CD reaches the server; APP_VERSION, APP_PORT and DATA_DIR are what the app gets.
 #
 #   ci      waits for CI's "Gate" check on the tag's commit — the gate never runs twice
-#   build   ghcr.io/<owner>/<repo>:X.Y.Z (+ latest); layer cache in the registry (:buildcache)
-#   deploy  plain ssh: compose files + .env (only the file's ${NAME}s, mode 600) → up → the service's own
-#           compose healthcheck says healthy → health reports X.Y.Z → otherwise the previous compose
-#           and .env come back, and the job is red
+#   images  what to build (scripts/deploy.py builds): every compose service with a `build:` block, to its
+#           own `image:` — or the root Dockerfile → ghcr.io/<owner>/<repo>; build args from the
+#           environment's variables only, never a secret
+#   build   one job per image, side by side: :X.Y.Z (+ latest), layer cache in the registry (:buildcache)
+#   deploy  plain ssh: compose files + .env (only the file's ${NAME}s, mode 600) → up → every container of
+#           the release ready (its healthcheck healthy, or running without restarts) → health reports
+#           X.Y.Z → otherwise the previous compose and .env come back, and the job is red
 #   release the GitHub Release, its notes = the tag's section of CHANGELOG.md (only after a green deploy)
 
 on:
   push:
-    tags: ['v*']
+    # Exactly vX.Y.Z — the release tag guard-git and /release know; any other tag never deploys.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   # Fallback when GitHub does not fire the tag event: `gh workflow run cd.yml --ref vX.Y.Z`.
   workflow_dispatch:
 
@@ -66,49 +70,81 @@ jobs:
           echo "::error::Gate on ${GITHUB_SHA::7} did not finish in time"
           exit 1
 
-  build:
-    name: Build image
+  # What to build: every compose service with a `build:` block (or the root Dockerfile), its build args
+  # resolved. The only job that sees the environment's variables before the deploy — and it is offered no
+  # secret at all: a build arg stays in the published image's layers.
+  images:
+    name: Images to build
     needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: prod
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version and images
+        id: plan
+        env:
+          VARS_JSON: ${{ toJSON(vars) }}
+        run: |
+          set -euo pipefail
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          matrix=$(python3 scripts/deploy.py builds)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          jq -r '.include[] | "\(.service) → \(.image)"' <<<"$matrix"
+
+  # One job per image, side by side: its own log and layer cache (:buildcache in the registry). Every
+  # image gets the release's tag; one failing stops the deploy.
+  build:
+    name: Build ${{ matrix.service }}
+    needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.images.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Version and image
-        id: meta
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-
       # APP_VERSION / APP_COMMIT and the github_token build secret are offered to every Dockerfile;
-      # one that does not declare them ignores them.
+      # one that does not declare them ignores them. The matrix travels as environment variables,
+      # never pasted into the script.
       - name: Build and push
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.images.outputs.version }}
+          IMAGE: ${{ matrix.image }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          TARGET: ${{ matrix.target }}
+          ARGS: ${{ matrix.args }}
         run: |
           set -euo pipefail
+          extra=()
+          while IFS= read -r a; do if [ -n "$a" ]; then extra+=(--build-arg "$a"); fi; done <<<"$ARGS"
+          if [ -n "$TARGET" ]; then extra+=(--target "$TARGET"); fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --use --driver docker-container >/dev/null
           docker buildx build --push --provenance=false \
-            --build-arg "APP_VERSION=$VERSION" --build-arg "APP_COMMIT=${GITHUB_SHA::7}" \
+            --build-arg "APP_VERSION=$VERSION" --build-arg "APP_COMMIT=${GITHUB_SHA::7}" "${extra[@]}" \
             --secret id=github_token,env=GH_TOKEN \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$VERSION" \
             --cache-from "type=registry,ref=$IMAGE:buildcache" \
             --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+            -f "$DOCKERFILE" -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$CONTEXT"
           docker logout ghcr.io
 
   deploy:
     name: Deploy
-    needs: build
+    needs: [images, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The server pulls the image with this job's token.
@@ -126,7 +162,7 @@ jobs:
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           VARS_JSON: ${{ toJSON(vars) }}
-          APP_VERSION: ${{ needs.build.outputs.version }}
+          APP_VERSION: ${{ needs.images.outputs.version }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
         run: python3 scripts/deploy.py bundle "$RUNNER_TEMP/deploy"
@@ -174,7 +210,7 @@ jobs:
   # live and what the page says can never disagree. Already there (a re-run) → left as it is.
   release:
     name: GitHub Release
-    needs: [build, deploy]
+    needs: [images, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -185,7 +221,7 @@ jobs:
       - name: Release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.images.outputs.version }}
         run: |
           set -euo pipefail
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
