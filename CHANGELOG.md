@@ -11,6 +11,11 @@ The `vX.Y.Z` tag is the only thing that deploys to the server.
 
 ## Unreleased
 
+### Added
+
+- The statistics are open to the owner's MCP server too: Claude can answer which CV brings people and how Bento
+  is used.
+
 ## v0.41.2 — 2026-12-22
 
 ### Changed

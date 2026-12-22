@@ -17,12 +17,14 @@ from sqlalchemy import select
 
 from app.modules.analytics import api as analytics
 from app.modules.analytics import registry
+from app.modules.jobs.api import ApiError, api_error_handler
 from app.modules.login import api, service
 from app.modules.login.tg import handlers
 from app.modules.login.tg.keyboards import LoginCallback
 
 OWNER = 42
 TOKEN = "site-token"
+MCP_TOKEN = "mcp-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
@@ -30,7 +32,8 @@ CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/13
 @pytest.fixture(autouse=True)
 def _fresh(mocker):
     for module in (api, analytics):
-        mocker.patch.object(module, "settings", MagicMock(site_analytics_token=TOKEN, debug=False))
+        fake = MagicMock(site_analytics_token=TOKEN, jobs_api_token=MCP_TOKEN, debug=False)
+        mocker.patch.object(module, "settings", fake)
     mocker.patch.object(handlers, "settings", MagicMock(telegram_admin_id=OWNER))
     service._waiting.clear()
     api.start_limit.reset()
@@ -43,10 +46,13 @@ def post(sql_db):
     app.state.bot = MagicMock(me=AsyncMock(return_value=MagicMock(username="zebaro_bot")))
     app.include_router(api.router, prefix="/login")
     app.include_router(analytics.router, prefix="/analytics")
+    app.add_exception_handler(ApiError, api_error_handler)
 
-    async def _post(path, body, headers=None):
+    async def _post(path, body, headers=None, method="POST"):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://zebaro-core-bot:8000") as client:
+            if method == "GET":
+                return await client.get(path, params=body, headers=headers or {})
             return await client.post(path, content=json.dumps(body).encode(), headers={**AUTH, **(headers or {})})
 
     return _post
@@ -199,3 +205,19 @@ async def test_a_service_sends_its_snapshot_with_its_key(post, monkeypatch):
     _, got = await _sign_in(post)
     page = await post("/analytics/stats", {"service": "neko"}, {"X-Session": got["session"]})
     assert page.json()["snapshot"]["people"][0]["name"] == "@anna"
+
+
+@pytest.mark.asyncio
+async def test_the_mcp_reads_the_same_numbers_with_its_own_token(post):
+    async def get(params, headers=None):
+        return await post("/analytics/report", params, headers or {"Authorization": f"Bearer {MCP_TOKEN}"}, "GET")
+
+    assert len((await get({})).json()["services"]) == 2
+    assert (await get({"service": "bento", "days": "7", "field": "ref", "value": "x"})).json()["period"]["days"] == 7
+    assert (await get({"days": "5"})).status_code == 422
+    unknown = await get({"service": "nope"})
+    assert (unknown.status_code, unknown.json()["error"]["code"]) == (404, "unknown_service")
+    assert "bento" in unknown.json()["error"]["message"]
+    # The site's token is not the MCP's, and from outside the route does not exist.
+    assert (await get({}, AUTH)).status_code == 401
+    assert (await get({}, {"Authorization": f"Bearer {MCP_TOKEN}", "Cf-Connecting-Ip": "1.2.3.4"})).status_code == 404

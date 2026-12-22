@@ -19,6 +19,7 @@ from app.modules.analytics import agent, registry, report, service, snapshot
 from app.modules.analytics.access import check_site
 from app.modules.analytics.models import Delivery
 from app.modules.jobs import store as jobs
+from app.modules.jobs.api import ApiError
 from app.modules.jobs.store import J
 from app.modules.login import service as login
 from app.modules.site_contact.service import ContactRateLimit
@@ -122,6 +123,25 @@ async def _applications(period: dict[str, Any]) -> list[int] | None:
     return report.spread([moment for moment in moments if moment], period)
 
 
+async def _stats(query: StatsQuery) -> dict[str, Any]:
+    if query.service is None:
+        return await report.overview(query.days)
+    found = registry.by_slug(query.service)
+    if found is None:
+        known = ", ".join(service.slug for service in registry.SERVICES)
+        raise ApiError(404, "unknown_service", f"No service {query.service!r}. Services: {known}.")
+    where = (query.field, query.value) if query.field else None
+    result = await report.one_service(found, query.days, where)
+    result["applications"] = await _applications(result["period"]) if found is registry.SITE else None
+    result["snapshot"] = await snapshot.read(found.slug)
+    return result
+
+
+def _unavailable(e: Exception) -> HTTPException:
+    logger.warning("Statistics are unavailable: %s", type(e).__name__)
+    return HTTPException(status_code=503, detail="Storage is unavailable")
+
+
 @router.post("/stats")
 async def analytics_stats(request: Request) -> dict[str, Any]:
     """The dashboard's data, for the signed-in owner: the session is checked here, by the side that has the data."""
@@ -129,16 +149,23 @@ async def analytics_stats(request: Request) -> dict[str, Any]:
     try:
         if not await login.valid(request.headers.get("X-Session") or ""):
             raise HTTPException(status_code=403, detail="Not signed in")
-        if query.service is None:
-            return await report.overview(query.days)
-        found = registry.by_slug(query.service)
-        if found is None:
-            raise HTTPException(status_code=404, detail="Unknown service")
-        where = (query.field, query.value) if query.field else None
-        result = await report.one_service(found, query.days, where)
-        result["applications"] = await _applications(result["period"]) if found is registry.SITE else None
-        result["snapshot"] = await snapshot.read(found.slug)
-        return result
+        return await _stats(query)
     except UNAVAILABLE as e:
-        logger.warning("Statistics are unavailable: %s", type(e).__name__)
-        raise HTTPException(status_code=503, detail="Storage is unavailable") from None
+        raise _unavailable(e) from None
+
+
+@router.get("/report")
+async def analytics_report(request: Request) -> dict[str, Any]:
+    """The same data for the owner's MCP server: its own token (the Jobs API's), inside the compose network."""
+    check_site(request, settings.jobs_api_token)
+    params: dict[str, Any] = dict(request.query_params)
+    if str(params.get("days", "")).isdecimal():
+        params["days"] = int(params["days"])
+    try:
+        query = StatsQuery.model_validate(params)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False, include_context=False)) from None
+    try:
+        return await _stats(query)
+    except UNAVAILABLE as e:
+        raise _unavailable(e) from None

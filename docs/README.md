@@ -12,7 +12,7 @@ Grep the **Code** column for a source path to find the page that documents it.
 | `operations.md` | Gate flags, review focus, tests, commits, release, production | `scripts/**`, `.github/workflows/**` |
 | `contracts/jobs-api.md` | The Jobs API — owned here, mirrored in Zebaro-Core-MCP | the jobs interface and service |
 | `contracts/notify.md` | The Notify API the Claude harness calls | `app/modules/notify/service.py` |
-| `contracts/analytics.md` | The analytics API — owned here, mirrored in Zebaro-Core-Site | `app/modules/analytics/**` |
+| `contracts/analytics.md` | The analytics API — owned here, mirrored in Zebaro-Core-Site and Zebaro-Core-MCP | `app/modules/analytics/**` |
 | `contracts/login.md` | The owner's sign-in to zebaro.dev — owned here, mirrored in Zebaro-Core-Site | `app/modules/login/**` |
 | `design/status-write.md` | Analysis of status writes (Jobs API, part B) | — |
 

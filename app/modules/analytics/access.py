@@ -1,4 +1,5 @@
-"""Who may call the routes zebaro.dev's server uses (/analytics/*, /login/*)."""
+"""Who may call the routes of the platform's own servers: zebaro.dev's (/analytics/*, /login/*) and the MCP's
+(/analytics/report). Each has its own token."""
 
 import secrets
 

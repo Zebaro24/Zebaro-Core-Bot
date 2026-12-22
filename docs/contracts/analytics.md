@@ -10,8 +10,9 @@ Every browser and every service sends its events to one public address, `https:/
 site's server adds what it knows about the sender and passes the event on to the bot, which owns the
 rules and the data.
 
-Owner: the bot. Consumer: Zebaro-Core-Site, `src/app/api/z/route.ts` and `public/z.js` — it keeps a
-verbatim copy of this file in `docs/contracts/analytics.md`.
+Owner: the bot. Consumers: Zebaro-Core-Site (`src/app/api/z/route.ts`, `public/z.js`, `src/features/stats/`) and, for
+reading only, Zebaro-Core-MCP (`app/modules/stats/`). Each keeps a verbatim copy of this file in
+`docs/contracts/analytics.md`.
 
 **Compatibility:** changes only add. The bot ignores fields it does not know.
 
@@ -87,8 +88,16 @@ bot checks it itself, so a mistake on the site opens nothing. `403` — not sign
   `device`, `lang`; an empty value is "unknown". A mark belongs to the person on every service.
 - A person counts once in each table, by their first known value; funnel steps are nested.
 - For the site also `projects` (by slug; `interested` opened the page or followed the link, `followed` of them
-  followed it) and `applications`: the owner's job applications in the columns of
+  followed it, `goal` — everyone who reached the service's goal, those who came past the site too; null for a project that is
+  not a service) and `applications`: the owner's job applications in the columns of
   the series. For a service that sends them, `snapshot`.
+
+### For the MCP
+
+`GET /analytics/report?service=&days=&field=&value=` — the same answer for the owner's MCP server
+(Zebaro-Core-MCP, `app/clients/bot_api.py`, tools `stats_*`), inside the compose network, with the token of the Jobs
+API (`JOBS_API_TOKEN`) instead of a session. An unknown service → `404` in the Jobs API's error format, `code:
+unknown_service`, with the names of the known ones in `message`; `422` — a wrong parameter.
 
 ## Snapshot — what a service says about itself
 
